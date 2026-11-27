@@ -51,7 +51,7 @@ function parseBooksFromCatalogHtml(html: string): PustakaBook[] {
     for (let i = 1; i < parts.length; i++) {
         const chunk = parts[i];
 
-        const id = matchFirst(chunk, /href="detail\.php\?id=([0-9]+)"/i);
+        const id = matchFirst(chunk, /href="detail(?:\.php)?\?id=([0-9]+)"/i);
         if (!id) continue;
 
         const titleAttr = matchFirst(chunk, /<h3[^>]*title="([^"]+)"/i);
@@ -64,7 +64,7 @@ function parseBooksFromCatalogHtml(html: string): PustakaBook[] {
         const coverSrc = matchFirst(chunk, /<img[^>]*src="([^"]+)"/i);
         const coverUrl = coverSrc ? toAbsoluteUrl(coverSrc) : null;
 
-        const detailUrl = toAbsoluteUrl(`detail.php?id=${id}`);
+        const detailUrl = toAbsoluteUrl(`detail?id=${id}`);
 
         books.push({
             id,

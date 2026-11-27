@@ -40,9 +40,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { sanitizeHtml } from "@/lib/sanitize";
 
-// Function to fetch real SDGs data
-const fetchSDGsData = async (locationCode: string = "3404140004"): Promise<SDGGoal[]> => {
+// Function to fetch real SDGs summary & goals in a single request
+const fetchSDGsSummary = async (
+    locationCode: string = "3404140004"
+): Promise<{ goals: SDGGoal[]; averageScore: number }> => {
     try {
         const response = await fetch(`/api/sdgs?location_code=${locationCode}`);
 
@@ -51,12 +54,55 @@ const fetchSDGsData = async (locationCode: string = "3404140004"): Promise<SDGGo
         }
 
         const data: SDGsApiResponse = await response.json();
+        const rawGoals = Array.isArray(data?.data) ? data.data : [];
+        const parsedAverage = Number.parseFloat(String(data?.average ?? "0"));
+        const averageScore = Number.isFinite(parsedAverage) ? parsedAverage : 0;
 
-        // Map API data to our format
-        return data.data.map((item) => {
-            const score = item.score;
+        const colors = [
+            "bg-red-600",
+            "bg-yellow-600",
+            "bg-[#3a4d74]",
+            "bg-red-700",
+            "bg-orange-600",
+            "bg-blue-500",
+            "bg-yellow-500",
+            "bg-purple-600",
+            "bg-orange-700",
+            "bg-red-800",
+            "bg-yellow-700",
+            "bg-amber-600",
+            "bg-[#2f3f62]",
+            "bg-blue-700",
+            "bg-[#283755]",
+            "bg-blue-800",
+            "bg-indigo-700",
+            "bg-indigo-700",
+        ];
 
-            // Determine status based on score
+        const localImages = [
+            "/images/sdgs/satu.png", // 1
+            "/images/sdgs/dua.png", // 2
+            "/images/sdgs/tiga.png", // 3
+            "/images/sdgs/empat.png", // 4
+            "/images/sdgs/lima.png", // 5
+            "/images/sdgs/enam.png", // 6
+            "/images/sdgs/tujuh.png", // 7
+            "/images/sdgs/delapan.png", // 8
+            "/images/sdgs/sembilan.png", // 9
+            "/images/sdgs/sepuluh.png", // 10
+            "/images/sdgs/sebelas.png", // 11
+            "/images/sdgs/duabelas.png", // 12
+            "/images/sdgs/tigabelas.png", // 13
+            "/images/sdgs/empatbelas.png", // 14
+            "/images/sdgs/limabelas.png", // 15
+            "/images/sdgs/enambelas.png", // 16
+            "/images/sdgs/tujuhbelas.png", // 17
+            "/images/sdgs/delapanbelas.jpg", // 18
+        ];
+
+        const goals = rawGoals.map((item) => {
+            const score = Number.isFinite(Number(item.score)) ? Number(item.score) : 0;
+
             let status: "on-track" | "behind" | "ahead" | "not-started";
             if (score === 0) {
                 status = "not-started";
@@ -68,50 +114,6 @@ const fetchSDGsData = async (locationCode: string = "3404140004"): Promise<SDGGo
                 status = "on-track";
             }
 
-            // Map to color classes based on goal number
-            const colors = [
-                "bg-red-600",
-                "bg-yellow-600",
-                "bg-[#3a4d74]",
-                "bg-red-700",
-                "bg-orange-600",
-                "bg-blue-500",
-                "bg-yellow-500",
-                "bg-purple-600",
-                "bg-orange-700",
-                "bg-red-800",
-                "bg-yellow-700",
-                "bg-amber-600",
-                "bg-[#2f3f62]",
-                "bg-blue-700",
-                "bg-[#283755]",
-                "bg-blue-800",
-                "bg-indigo-700",
-                "bg-indigo-700",
-            ];
-
-            // Map to local SDGs images
-            const localImages = [
-                "/images/sdgs/satu.png", // 1
-                "/images/sdgs/dua.png", // 2
-                "/images/sdgs/tiga.png", // 3
-                "/images/sdgs/empat.png", // 4
-                "/images/sdgs/lima.png", // 5
-                "/images/sdgs/enam.png", // 6
-                "/images/sdgs/tujuh.png", // 7
-                "/images/sdgs/delapan.png", // 8
-                "/images/sdgs/sembilan.png", // 9
-                "/images/sdgs/sepuluh.png", // 10
-                "/images/sdgs/sebelas.png", // 11
-                "/images/sdgs/duabelas.png", // 12
-                "/images/sdgs/tigabelas.png", // 13
-                "/images/sdgs/empatbelas.png", // 14
-                "/images/sdgs/limabelas.png", // 15
-                "/images/sdgs/enambelas.png", // 16
-                "/images/sdgs/tujuhbelas.png", // 17
-                "/images/sdgs/delapanbelas.jpg", // 18
-            ];
-
             return {
                 id: item.goals,
                 title: item.title,
@@ -120,7 +122,7 @@ const fetchSDGsData = async (locationCode: string = "3404140004"): Promise<SDGGo
                 color: colors[item.goals - 1] || "bg-gray-600",
                 progress: Math.round(score),
                 target: 100,
-                programs: Math.max(1, Math.floor(score / 20)), // Estimate programs based on score
+                programs: Math.max(1, Math.floor(score / 20)),
                 achievements:
                     score > 0
                         ? [`Program implementasi ${item.title}`, `Pencapaian skor ${Math.round(score)}`]
@@ -128,26 +130,11 @@ const fetchSDGsData = async (locationCode: string = "3404140004"): Promise<SDGGo
                 status,
             };
         });
+
+        return { goals, averageScore };
     } catch (error) {
         console.error("Failed to fetch SDGs data:", error);
-        return [];
-    }
-};
-
-// Function to get overall SDGs score
-const fetchOverallScore = async (locationCode: string = "3404140004"): Promise<number> => {
-    try {
-        const response = await fetch(`/api/sdgs?location_code=${locationCode}`);
-
-        if (!response.ok) {
-            throw new Error(`Failed to fetch overall score: ${response.status}`);
-        }
-
-        const data: SDGsApiResponse = await response.json();
-        return parseFloat(data.average);
-    } catch (error) {
-        console.error("Failed to fetch overall score:", error);
-        return 0;
+        return { goals: [], averageScore: 0 };
     }
 };
 
@@ -260,10 +247,10 @@ const DetailedScoreDisplay: React.FC<DetailedScoreDisplayProps> = ({ goal, onClo
         loadDetailedScores();
     }, [goal.id]);
 
-    const decodeHtml = (html: string) => {
+    const decodeAndSanitizeHtml = (html: string) => {
         const txt = document.createElement("textarea");
         txt.innerHTML = html;
-        return txt.value;
+        return sanitizeHtml(txt.value);
     };
 
     const getStatusColor = (status: SDGGoal["status"]) => {
@@ -487,7 +474,7 @@ const DetailedScoreDisplay: React.FC<DetailedScoreDisplayProps> = ({ goal, onClo
                                                             <div
                                                                 className="text-sm text-gray-700 [&_table]:w-full [&_table]:border [&_table]:border-gray-200 [&_table]:rounded-lg [&_table]:overflow-hidden [&_th]:bg-primary [&_th]:text-white [&_th]:p-2 [&_th]:text-center [&_th]:font-semibold [&_td]:p-2 [&_td]:border-t [&_td]:border-gray-200 [&_td]:align-top"
                                                                 dangerouslySetInnerHTML={{
-                                                                    __html: decodeHtml(item.recommendation),
+                                                                    __html: decodeAndSanitizeHtml(item.recommendation),
                                                                 }}
                                                             />
                                                         </div>
@@ -531,10 +518,9 @@ export const SDGsDashboard = React.forwardRef<HTMLDivElement, SDGsDashboardProps
             const loadData = async () => {
                 try {
                     setLoading(true);
-                    const data = await fetchSDGsData();
-                    const score = await fetchOverallScore();
-                    setSdgsData(data);
-                    setOverallScore(score);
+                    const { goals, averageScore } = await fetchSDGsSummary();
+                    setSdgsData(goals);
+                    setOverallScore(averageScore);
                 } catch (error) {
                     console.error("Failed to load SDGs data:", error);
                     // Show error state to user

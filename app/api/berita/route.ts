@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import type { ApiResponse } from "@/lib/api-response";
 import { createSuccessResponse, createErrorResponse, createValidationErrorResponse } from "@/lib/api-response";
 import { createApiRouteHandler } from "@/lib/api-helpers";
+import { requireStaffSession } from "@/lib/auth-guard";
 
 // Mock data for berita (will be replaced with database queries)
 const mockBerita = [
@@ -89,6 +90,9 @@ export const { GET } = createApiRouteHandler(async (request: NextRequest) => {
 });
 
 export async function POST(request: NextRequest): Promise<NextResponse<ApiResponse>> {
+    const authError = await requireStaffSession();
+    if (authError) return authError as NextResponse<ApiResponse>;
+
     try {
         const body = await request.json();
 

@@ -2,6 +2,25 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 const store: Map<string, { count: number; resetAt: number }> = new Map();
+const MAX_RATE_LIMIT_ENTRIES = 5000;
+
+function pruneRateLimitStore(now: number) {
+    if (store.size < MAX_RATE_LIMIT_ENTRIES) return;
+    for (const [k, v] of store.entries()) {
+        if (now > v.resetAt) {
+            store.delete(k);
+        }
+    }
+    if (store.size >= MAX_RATE_LIMIT_ENTRIES) {
+        const overflow = store.size - Math.floor(MAX_RATE_LIMIT_ENTRIES * 0.8);
+        let removed = 0;
+        for (const k of store.keys()) {
+            store.delete(k);
+            removed += 1;
+            if (removed >= overflow) break;
+        }
+    }
+}
 
 const windowMs = parseInt(process.env.RATE_LIMIT_WINDOW_MS || "60000", 10);
 const max = parseInt(process.env.RATE_LIMIT_MAX || "60", 10);
@@ -39,6 +58,7 @@ export default function middleware(req: NextRequest) {
         const key = `${ip}:api`;
 
         const now = Date.now();
+        pruneRateLimitStore(now);
         const entry = store.get(key);
 
         if (!entry || now > entry.resetAt) {
@@ -90,7 +110,11 @@ export default function middleware(req: NextRequest) {
     res.headers.set("X-Content-Type-Options", "nosniff");
     res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     res.headers.set("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
-    res.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
+    const isHttps =
+        req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https";
+    if (isHttps) {
+        res.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
+    }
 
     return res;
 }

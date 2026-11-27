@@ -53,7 +53,7 @@ function getServerSideData() {
                 icon: "FileText",
                 label: getServerTranslation("quickLinks.dokumenPublik"),
                 description: getServerTranslation("quickLinks.dokumenPublikDesk"),
-                href: "#",
+                href: "/ppid",
                 color: "bg-[#39a2cf]",
             },
             {

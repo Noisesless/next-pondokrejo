@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import type { ApiResponse } from "@/lib/api-response";
 import { createSuccessResponse, createNotFoundResponse, createErrorResponse } from "@/lib/api-response";
+import { requireStaffSession } from "@/lib/auth-guard";
 
 // Mock data (should be in a shared file or database)
 const mockPengumuman = [
@@ -99,6 +100,9 @@ export async function PUT(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ): Promise<NextResponse<ApiResponse>> {
+    const authError = await requireStaffSession();
+    if (authError) return authError as NextResponse<ApiResponse>;
+
     try {
         const { id: idParam } = await params;
         const id = parseInt(idParam);
@@ -157,6 +161,9 @@ export async function DELETE(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ): Promise<NextResponse<ApiResponse>> {
+    const authError = await requireStaffSession();
+    if (authError) return authError as NextResponse<ApiResponse>;
+
     try {
         const { id: idParam } = await params;
         const id = parseInt(idParam);

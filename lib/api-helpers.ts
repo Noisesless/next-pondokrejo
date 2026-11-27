@@ -7,7 +7,7 @@ import {
     createApiNextResponse,
     createCorsNextResponse,
     withErrorHandling,
-    CORS_HEADERS,
+    getCorsHeaders,
 } from "./api-service";
 
 /**
@@ -71,23 +71,130 @@ export async function fetchOpenSIDStatistikById(
 export async function fetchOpenSIDArsip(page?: number) {
     const endpoint = page ? `/internal_api/arsip?page[number]=${page}` : "/internal_api/arsip";
     return opensidApi.get(endpoint, {
-        cache: {
-            revalidate: 60, // 60 seconds
-            tags: ["opensid-data-proxy"],
-        },
+        cache: undefined,
     });
 }
 
+interface SDGSGoalPayload {
+    goals: number;
+    title: string;
+    image: string;
+    score: number;
+}
+
+interface SDGSSummaryPayload {
+    average: string;
+    data: SDGSGoalPayload[];
+    total_desa: number;
+    source?: string;
+}
+
+const PONDOKREJO_SDGS_FALLBACK: SDGSSummaryPayload = {
+    average: "61.03",
+    total_desa: 1,
+    source: "snapshot",
+    data: [
+        { goals: 1, title: "Desa Tanpa Kemiskinan", image: "skor-sdgs-1.jpg", score: 53.19 },
+        { goals: 2, title: "Desa Tanpa Kelaparan", image: "skor-sdgs-2.jpg", score: 39.17 },
+        { goals: 3, title: "Desa Sehat dan Sejahtera", image: "skor-sdgs-3.jpg", score: 83.53 },
+        { goals: 4, title: "Pendidikan Desa Berkualitas", image: "skor-sdgs-4.jpg", score: 41.39 },
+        { goals: 5, title: "Keterlibatan Perempuan Desa", image: "skor-sdgs-5.jpg", score: 42.11 },
+        { goals: 6, title: "Desa Layak Air Bersih dan Sanitasi", image: "skor-sdgs-6.jpg", score: 63.47 },
+        { goals: 7, title: "Desa Berenergi Bersih dan Terbarukan", image: "skor-sdgs-7.jpg", score: 99.87 },
+        { goals: 8, title: "Pertumbuhan Ekonomi Desa Merata", image: "skor-sdgs-8.jpg", score: 49.1 },
+        { goals: 9, title: "Infrastruktur dan Inovasi Desa Sesuai Kebutuhan", image: "skor-sdgs-9.jpg", score: 8.26 },
+        { goals: 10, title: "Desa Tanpa Kesenjangan", image: "skor-sdgs-10.jpg", score: 38.86 },
+        { goals: 11, title: "Kawasan Pemukiman Desa Aman dan Nyaman", image: "skor-sdgs-11.jpg", score: 65.66 },
+        { goals: 12, title: "Konsumsi dan Produksi Desa Sadar Lingkungan", image: "skor-sdgs-12.jpg", score: 100 },
+        { goals: 13, title: "Desa Tanggap Perubahan Iklim", image: "skor-sdgs-13.jpg", score: 80 },
+        { goals: 14, title: "Desa Peduli Lingkungan Laut", image: "skor-sdgs-14.jpg", score: 50 },
+        { goals: 15, title: "Desa Peduli Lingkungan Darat", image: "skor-sdgs-15.jpg", score: 66.67 },
+        { goals: 16, title: "Desa Damai Berkeadilan", image: "skor-sdgs-16.jpg", score: 75.28 },
+        { goals: 17, title: "Kemitraan Untuk Pembangunan Desa", image: "skor-sdgs-17.jpg", score: 81.58 },
+        { goals: 18, title: "Kelembagaan Desa Dinamis dan Budaya Desa Adaptif", image: "skor-sdgs-18.jpg", score: 60.41 },
+    ],
+};
+
+function normalizeSdgsSummary(raw: unknown, source: string): SDGSSummaryPayload | null {
+    if (!raw || typeof raw !== "object") return null;
+    const obj = raw as Record<string, unknown>;
+
+    // Kemendesa shape: { average, data: [...], total_desa }
+    if (Array.isArray(obj.data) && obj.data.length > 0 && "goals" in (obj.data[0] as Record<string, unknown>)) {
+        return {
+            average: String(obj.average ?? "0"),
+            data: obj.data as SDGSGoalPayload[],
+            total_desa: Number(obj.total_desa ?? 1),
+            source,
+        };
+    }
+
+    // OpenSID /internal_api/sdgs shape: { data: [{ type: "sdgs", attributes: { average, data: [...], total_desa } }] }
+    if (Array.isArray(obj.data) && obj.data.length > 0) {
+        const first = obj.data[0] as Record<string, unknown>;
+        const attrs = first?.attributes as Record<string, unknown> | undefined;
+        if (attrs && Array.isArray(attrs.data) && attrs.data.length > 0) {
+            return {
+                average: String(attrs.average ?? "0"),
+                data: attrs.data as SDGSGoalPayload[],
+                total_desa: Number(attrs.total_desa ?? 1),
+                source,
+            };
+        }
+    }
+
+    return null;
+}
+
 /**
- * SDGS API helper with location code
+ * SDGS API helper with Kemendesa -> OpenSID -> snapshot fallback so production never renders empty scores.
  */
 export async function fetchSDGSData(locationCode = "3404140004") {
-    return sdgsApi.get(`/sdgs/searching/score-sdgs?location_code=${locationCode}`, {
+    const kemendesaRes = await sdgsApi.get(`/sdgs/searching/score-sdgs?location_code=${locationCode}`, {
+        timeout: 6000,
+        retries: 1,
         cache: {
-            revalidate: 60 * 60 * 24 * 30, // 30 days
+            revalidate: 3600,
             tags: ["sdgs-data"],
         },
     });
+
+    if (kemendesaRes.success) {
+        const normalized = normalizeSdgsSummary(kemendesaRes.data, "kemendesa");
+        if (normalized) {
+            return { ...kemendesaRes, data: normalized };
+        }
+    }
+
+    if (locationCode === "3404140004") {
+        const opensidRes = await opensidApi.get("/internal_api/sdgs", {
+            timeout: 8000,
+            retries: 1,
+            cache: {
+                revalidate: 3600,
+                tags: ["sdgs-data-opensid"],
+            },
+        });
+
+        if (opensidRes.success) {
+            const normalized = normalizeSdgsSummary(opensidRes.data, "opensid");
+            if (normalized) {
+                return {
+                    success: true,
+                    data: normalized,
+                    timestamp: new Date().toISOString(),
+                };
+            }
+        }
+
+        return {
+            success: true,
+            data: PONDOKREJO_SDGS_FALLBACK,
+            timestamp: new Date().toISOString(),
+        };
+    }
+
+    return kemendesaRes;
 }
 
 /**
@@ -242,66 +349,30 @@ export function createApiRouteHandler(
 ) {
     const { enableCORS = true } = options;
 
+    const wrapMethod =
+        () =>
+        async (request: NextRequest, context: unknown) =>
+            withErrorHandling(async () => {
+                const response = await handler(request, context);
+                if (enableCORS) {
+                    try {
+                        const corsHeaders = getCorsHeaders(request);
+                        Object.entries(corsHeaders).forEach(([key, value]) => {
+                            response.headers.set(key, value);
+                        });
+                    } catch {}
+                }
+                return response;
+            });
+
     return {
-        async GET(request: NextRequest, context: unknown) {
-            return withErrorHandling(async () => {
-                const response = await handler(request, context);
-                if (enableCORS) {
-                    try {
-                        response.headers.set("Access-Control-Allow-Origin", CORS_HEADERS["Access-Control-Allow-Origin"]);
-                        response.headers.set("Access-Control-Allow-Methods", CORS_HEADERS["Access-Control-Allow-Methods"]);
-                        response.headers.set("Access-Control-Allow-Headers", CORS_HEADERS["Access-Control-Allow-Headers"]);
-                    } catch {}
-                }
-                return response;
-            });
-        },
-
-        async POST(request: NextRequest, context: unknown) {
-            return withErrorHandling(async () => {
-                const response = await handler(request, context);
-                if (enableCORS) {
-                    try {
-                        response.headers.set("Access-Control-Allow-Origin", CORS_HEADERS["Access-Control-Allow-Origin"]);
-                        response.headers.set("Access-Control-Allow-Methods", CORS_HEADERS["Access-Control-Allow-Methods"]);
-                        response.headers.set("Access-Control-Allow-Headers", CORS_HEADERS["Access-Control-Allow-Headers"]);
-                    } catch {}
-                }
-                return response;
-            });
-        },
-
-        async PUT(request: NextRequest, context: unknown) {
-            return withErrorHandling(async () => {
-                const response = await handler(request, context);
-                if (enableCORS) {
-                    try {
-                        response.headers.set("Access-Control-Allow-Origin", CORS_HEADERS["Access-Control-Allow-Origin"]);
-                        response.headers.set("Access-Control-Allow-Methods", CORS_HEADERS["Access-Control-Allow-Methods"]);
-                        response.headers.set("Access-Control-Allow-Headers", CORS_HEADERS["Access-Control-Allow-Headers"]);
-                    } catch {}
-                }
-                return response;
-            });
-        },
-
-        async DELETE(request: NextRequest, context: unknown) {
-            return withErrorHandling(async () => {
-                const response = await handler(request, context);
-                if (enableCORS) {
-                    try {
-                        response.headers.set("Access-Control-Allow-Origin", CORS_HEADERS["Access-Control-Allow-Origin"]);
-                        response.headers.set("Access-Control-Allow-Methods", CORS_HEADERS["Access-Control-Allow-Methods"]);
-                        response.headers.set("Access-Control-Allow-Headers", CORS_HEADERS["Access-Control-Allow-Headers"]);
-                    } catch {}
-                }
-                return response;
-            });
-        },
-
+        GET: wrapMethod(),
+        POST: wrapMethod(),
+        PUT: wrapMethod(),
+        DELETE: wrapMethod(),
         ...(enableCORS && {
-            async OPTIONS() {
-                return createCorsNextResponse();
+            async OPTIONS(request: NextRequest) {
+                return createCorsNextResponse(request);
             },
         }),
     };

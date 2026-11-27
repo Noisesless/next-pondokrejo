@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
 
@@ -18,73 +19,101 @@ const errorMessage = (code?: string) => {
     return "Gagal login. Silakan coba lagi.";
 };
 
-export default async function LoginPage({
-    searchParams,
-}: {
-    searchParams?: LoginSearchParams;
-}) {
-    async function loginAction(formData: FormData) {
-        "use server";
+const getSafeCallbackUrl = (raw: unknown): string => {
+    const value = String(raw || "/").trim();
+    return value.startsWith("/") && !value.startsWith("//") ? value : "/";
+};
 
-        const email = String(formData.get("email") || "");
-        const password = String(formData.get("password") || "");
-        const callbackUrl = String(formData.get("callbackUrl") || "/");
+async function loginAction(formData: FormData) {
+    "use server";
 
-        if (!email || !password) {
-            redirect("/login?error=CredentialsSignin");
-        }
+    const email = String(formData.get("email") || "");
+    const password = String(formData.get("password") || "");
+    const callbackUrl = getSafeCallbackUrl(formData.get("callbackUrl"));
 
-        try {
-            await signIn("credentials", { email, password, redirectTo: callbackUrl });
-        } catch (err) {
-            if (err instanceof AuthError) {
-                redirect(`/login?error=${encodeURIComponent(err.type)}&callbackUrl=${encodeURIComponent(callbackUrl)}`);
-            }
-            throw err;
-        }
+    if (!email || !password) {
+        redirect("/login?error=CredentialsSignin");
     }
 
-    const message = errorMessage(searchParams?.error);
+    try {
+        await signIn("credentials", { email, password, redirectTo: callbackUrl });
+    } catch (err) {
+        if (err instanceof AuthError) {
+            redirect(`/login?error=${encodeURIComponent(err.type)}&callbackUrl=${encodeURIComponent(callbackUrl)}`);
+        }
+        throw err;
+    }
+}
 
+async function LoginCard({
+    searchParams,
+}: {
+    searchParams?: Promise<LoginSearchParams>;
+}) {
+    const resolvedSearchParams = searchParams ? await searchParams : undefined;
+    const message = errorMessage(resolvedSearchParams?.error);
+    const safeCallbackUrl = getSafeCallbackUrl(resolvedSearchParams?.callbackUrl);
+
+    return (
+        <Card>
+            <CardHeader className="space-y-2">
+                <CardTitle>Masuk</CardTitle>
+                <CardDescription>Masuk untuk mengakses fitur internal.</CardDescription>
+                {message ? <p className="text-sm text-destructive">{message}</p> : null}
+            </CardHeader>
+            <CardContent>
+                <form action={loginAction} className="space-y-4">
+                    <input type="hidden" name="callbackUrl" value={safeCallbackUrl} />
+                    <div className="space-y-2">
+                        <Label htmlFor="email">Email</Label>
+                        <Input
+                            id="email"
+                            name="email"
+                            type="email"
+                            placeholder="nama@domain.com"
+                            autoComplete="email"
+                            required
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="password">Kata Sandi</Label>
+                        <Input
+                            id="password"
+                            name="password"
+                            type="password"
+                            autoComplete="current-password"
+                            required
+                        />
+                    </div>
+                    <Button type="submit" className="w-full">
+                        Masuk
+                    </Button>
+                </form>
+            </CardContent>
+        </Card>
+    );
+}
+
+export default function LoginPage({
+    searchParams,
+}: {
+    searchParams?: Promise<LoginSearchParams>;
+}) {
     return (
         <div className="container mx-auto px-4 py-10">
             <div className="mx-auto w-full max-w-md">
-                <Card>
-                    <CardHeader className="space-y-2">
-                        <CardTitle>Masuk</CardTitle>
-                        <CardDescription>Masuk untuk mengakses fitur internal.</CardDescription>
-                        {message ? <p className="text-sm text-destructive">{message}</p> : null}
-                    </CardHeader>
-                    <CardContent>
-                        <form action={loginAction} className="space-y-4">
-                            <input type="hidden" name="callbackUrl" value={searchParams?.callbackUrl || "/"} />
-                            <div className="space-y-2">
-                                <Label htmlFor="email">Email</Label>
-                                <Input
-                                    id="email"
-                                    name="email"
-                                    type="email"
-                                    placeholder="nama@domain.com"
-                                    autoComplete="email"
-                                    required
-                                />
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="password">Kata Sandi</Label>
-                                <Input
-                                    id="password"
-                                    name="password"
-                                    type="password"
-                                    autoComplete="current-password"
-                                    required
-                                />
-                            </div>
-                            <Button type="submit" className="w-full">
-                                Masuk
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
+                <Suspense
+                    fallback={
+                        <Card>
+                            <CardHeader className="space-y-2">
+                                <CardTitle>Masuk</CardTitle>
+                                <CardDescription>Memuat formulir masuk...</CardDescription>
+                            </CardHeader>
+                        </Card>
+                    }
+                >
+                    <LoginCard searchParams={searchParams} />
+                </Suspense>
             </div>
         </div>
     );

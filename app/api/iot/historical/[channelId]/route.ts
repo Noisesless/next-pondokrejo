@@ -26,8 +26,13 @@ const CACHE_DURATION = 300000; // 5 minutes cache for historical data
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ channelId: string }> }) {
     const { channelId } = await params;
+    if (!/^\d+$/.test(channelId)) {
+        return NextResponse.json({ error: "Invalid channelId. Must be numeric." }, { status: 400 });
+    }
+
     const searchParams = request.nextUrl.searchParams;
-    const results = searchParams.get("results") || "8000"; // Default to 8000
+    const rawResults = Number.parseInt(searchParams.get("results") || "8000", 10);
+    const results = String(Number.isFinite(rawResults) ? Math.min(8000, Math.max(1, rawResults)) : 8000);
 
     try {
         // Check cache first

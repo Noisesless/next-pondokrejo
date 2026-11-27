@@ -62,7 +62,9 @@ export const { GET, OPTIONS } = createApiRouteHandler(async (request: NextReques
     const ctxSlug = (context as { params?: { slug?: string } } | undefined)?.params?.slug;
     const pathSlug = request.nextUrl.pathname.split("/").pop();
     const slug = String(ctxSlug || pathSlug || "").trim();
-    if (!slug) return NextResponse.json({ success: false, error: "Slug komunitas tidak valid" }, { status: 400 });
+    if (!slug || !/^[a-zA-Z0-9_-]+$/.test(slug)) {
+        return NextResponse.json({ success: false, error: "Slug komunitas tidak valid" }, { status: 400 });
+    }
 
     const res = await fetch(`${BASE_URL}/komunitas/${encodeURIComponent(slug)}`, {
         method: "GET",

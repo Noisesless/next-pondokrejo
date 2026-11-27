@@ -42,8 +42,12 @@ function matchFirst(input: string, re: RegExp): string | null {
 }
 
 function parseField(html: string, label: string): string | null {
-    const re = new RegExp(`<span[^>]*>\\s*${label}\\s*:<\\/span>\\s*([^<]+)`, "i");
-    return matchFirst(html, re);
+    const newLayoutRe = new RegExp(`<span[^>]*>\\s*${label}\\s*<\\/span>\\s*<span[^>]*>([\\s\\S]*?)<\\/span>`, "i");
+    const newMatch = matchFirst(html, newLayoutRe);
+    if (newMatch) return newMatch;
+
+    const legacyRe = new RegExp(`<span[^>]*>\\s*${label}\\s*:<\\/span>\\s*([^<]+)`, "i");
+    return matchFirst(html, legacyRe);
 }
 
 function stripTags(html: string): string {
@@ -52,7 +56,7 @@ function stripTags(html: string): string {
 
 function parseSynopsis(html: string): string | null {
     const byHeading =
-        html.match(/<h2[^>]*>\s*(Sinopsis|Deskripsi)\s*<\/h2>[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>/i)?.[2] ?? null;
+        html.match(/<h[23][^>]*>\s*(Sinopsis|Deskripsi)\s*<\/h[23]>[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>/i)?.[2] ?? null;
     if (byHeading) {
         const t = normalizeText(stripTags(byHeading));
         return t.length ? t : null;
@@ -71,6 +75,7 @@ function parseDetail(html: string, id: string): PustakaBookDetail | null {
     const author = matchFirst(html, /oleh\s*<span[^>]*>([^<]+)<\/span>/i) ?? "";
 
     const coverSrc =
+        matchFirst(html, /<!--\s*Cover Image\s*-->[\s\S]*?<img[^>]*src="([^"]+)"/i) ??
         matchFirst(html, /<img[^>]*src="((?:\/)?uploads\/covers\/[^"]+)"/i) ??
         matchFirst(html, /<img[^>]*src="([^"]*\/uploads\/covers\/[^"]+)"/i) ??
         matchFirst(html, /<img[^>]*src="((?:\/)?uploads\/[^"]+)"/i) ??
@@ -82,9 +87,9 @@ function parseDetail(html: string, id: string): PustakaBookDetail | null {
         title,
         author,
         coverUrl,
-        detailUrl: toAbsoluteUrl(`detail.php?id=${id}`),
+        detailUrl: toAbsoluteUrl(`detail?id=${id}`),
         publisher: parseField(html, "Penerbit"),
-        year: parseField(html, "Tahun"),
+        year: parseField(html, "Tahun Terbit") ?? parseField(html, "Tahun"),
         isbn: parseField(html, "ISBN"),
         language: parseField(html, "Bahasa"),
         synopsis: parseSynopsis(html),
@@ -102,7 +107,7 @@ export const { GET, OPTIONS } = createApiRouteHandler(async (request: NextReques
         return NextResponse.json({ success: false, error: "ID buku tidak valid" }, { status: 400 });
     }
 
-    const res = await fetch(`${BASE_URL}/detail.php?id=${encodeURIComponent(id)}`, {
+    const res = await fetch(`${BASE_URL}/detail?id=${encodeURIComponent(id)}`, {
         method: "GET",
         headers: {
             "User-Agent":

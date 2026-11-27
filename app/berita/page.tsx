@@ -135,20 +135,16 @@ function NewsContent({
                 // Apply filters
                 let filteredPosts = allPosts;
 
-                // Category filter
+                // Category filter (match directly by slug so posts don't reload when categories finish loading)
                 if (selectedCategory && selectedCategory !== "all") {
-                    const category = categories.find((c) => c.slug === selectedCategory);
-                    if (category) {
-                        if (category.id === 0) {
-                            // ID 0 = uncategorized posts
-                            filteredPosts = filteredPosts.filter(
-                                (post) => post.categories.length === 0 || post.categories[0].id === 0
-                            );
-                        } else {
-                            filteredPosts = filteredPosts.filter((post) =>
-                                post.categories.some((cat) => cat.id === category.id)
-                            );
-                        }
+                    if (selectedCategory === "uncategorized") {
+                        filteredPosts = filteredPosts.filter(
+                            (post) => post.categories.length === 0 || post.categories[0].id === 0
+                        );
+                    } else {
+                        filteredPosts = filteredPosts.filter((post) =>
+                            post.categories.some((cat) => cat.slug === selectedCategory)
+                        );
                     }
                 }
 
@@ -205,7 +201,7 @@ function NewsContent({
         }
 
         loadPosts();
-    }, [currentPage, selectedCategory, selectedArchive, searchTerm, selectedSort, categories, postsPerPage]);
+    }, [currentPage, selectedCategory, selectedArchive, searchTerm, selectedSort, postsPerPage]);
 
     // Handle search
     function handleSearch() {

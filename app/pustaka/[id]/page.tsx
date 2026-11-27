@@ -110,7 +110,7 @@ function PustakaDetailContent() {
                         <div className="p-6 md:col-span-1">
                             <div className="aspect-[2/3] bg-gray-100 relative rounded overflow-hidden">
                                 {data.coverUrl ? (
-                                    <Image src={data.coverUrl} alt={data.title} fill className="object-cover" />
+                                    <Image src={data.coverUrl} alt={data.title} fill unoptimized className="object-cover" />
                                 ) : (
                                     <div className="absolute inset-0 flex items-center justify-center">
                                         <BookOpen className="h-10 w-10 text-gray-300" />

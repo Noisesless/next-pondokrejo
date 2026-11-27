@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import NewsSidebar from "@/components/berita/NewsSidebar";
 import type { Post } from "@/lib/opensid";
-import { env } from "process";
+import { sanitizeHtml } from "@/lib/sanitize";
 
 // Share functionality
 function shareContent(url: string, title: string) {
@@ -263,7 +263,10 @@ function NewsDetailContent() {
         );
     }
 
-    const currentUrl = `${env.NEXT_PUBLIC_SITE_URL ?? ""}/berita/${post.slug}`;
+    const currentUrl =
+        typeof window !== "undefined"
+            ? window.location.href
+            : `${process.env.NEXT_PUBLIC_SITE_URL ?? ""}/berita/${post.slug}`;
 
     return (
         <div className="container mx-auto px-4 py-4">
@@ -379,7 +382,7 @@ function NewsDetailContent() {
                             <div className="prose prose-gray max-w-none mt-6">
                                 <div
                                     dangerouslySetInnerHTML={{
-                                        __html: post.content,
+                                        __html: sanitizeHtml(post.content),
                                     }}
                                     className="article-content"
                                 />

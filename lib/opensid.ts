@@ -121,16 +121,26 @@ function decodeHtmlEntities(text: string): string {
     });
 }
 
-// Base API function - now uses proxy to avoid CORS issues
+let inFlightOpenSIDFetch: Promise<OpenSIDApiResponse | null> | null = null;
+
+// Base API function - now uses proxy with client cache & in-flight deduplication
 async function fetchFromOpenSID(_endpoint: string = "", params: Record<string, string> = {}) {
-    // Use proxy API route to avoid CORS issues
+    const hasParams = Object.keys(params).length > 0;
+    if (!hasParams) {
+        const cachedRaw = getCachedData("opensid-raw-response");
+        if (cachedRaw) return cachedRaw;
+        if (inFlightOpenSIDFetch) return inFlightOpenSIDFetch;
+    }
+
+    // Use current origin on client; on server use internal loopback so deployments never break on external domains/ports
     const baseUrl =
         typeof window !== "undefined"
             ? window.location.origin
-            : env.NEXTAUTH_URL ||
+            : env.INTERNAL_API_URL ||
               env.NEXT_PUBLIC_SITE_URL ||
+              env.NEXTAUTH_URL ||
               (env.VERCEL_URL ? `https://${env.VERCEL_URL}` : undefined) ||
-              DEFAULT_DOMAIN;
+              `http://127.0.0.1:${env.PORT || "5091"}`;
     const url = new URL("/api/opensid-proxy", baseUrl);
 
     // Add parameters if needed
@@ -138,31 +148,46 @@ async function fetchFromOpenSID(_endpoint: string = "", params: Record<string, s
         url.searchParams.append(key, value);
     });
 
-    try {
-        const response = await fetch(url.toString(), {
-            next: { revalidate: OPENSID_CONFIG.cacheTimeout / 1000 },
-            method: "GET",
-            headers: {
-                "User-Agent":
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
-                Accept: "application/json",
-                "Accept-Language": "id-ID,id;q=0.9,en;q=0.8",
-            },
-        });
+    const requestPromise = (async () => {
+        try {
+            const response = await fetch(url.toString(), {
+                next: { revalidate: OPENSID_CONFIG.cacheTimeout / 1000 },
+                method: "GET",
+                headers: {
+                    "User-Agent":
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
+                    Accept: "application/json",
+                    "Accept-Language": "id-ID,id;q=0.9,en;q=0.8",
+                },
+            });
 
-        if (!response.ok) {
-            throw new Error(`OpenSID Proxy error: ${response.status} ${response.statusText}`);
+            if (!response.ok) {
+                throw new Error(`OpenSID Proxy error: ${response.status} ${response.statusText}`);
+            }
+
+            const data = await response.json();
+            console.log(`OpenSID API: Fetched ${data?.data?.length || 0} articles via proxy`);
+            if (!hasParams && data?.data) {
+                setCachedData("opensid-raw-response", data);
+            }
+            return data;
+        } catch (error) {
+            // Log error for debugging
+            console.error("OpenSID fetch error:", error);
+            console.error("Attempted URL:", url.toString());
+            return null;
+        } finally {
+            if (!hasParams) {
+                inFlightOpenSIDFetch = null;
+            }
         }
+    })();
 
-        const data = await response.json();
-        console.log(`OpenSID API: Fetched ${data?.data?.length || 0} articles via proxy`);
-        return data;
-    } catch (error) {
-        // Log error for debugging
-        console.error("OpenSID fetch error:", error);
-        console.error("Attempted URL:", url.toString());
-        return null;
+    if (!hasParams) {
+        inFlightOpenSIDFetch = requestPromise;
     }
+
+    return requestPromise;
 }
 
 // Transform OpenSID article ke format aplikasi
@@ -192,45 +217,48 @@ function transformArticle(article: OpenSIDArticle) {
     }
 
     // Generate excerpt from content
-    const plainContent = attributes.isi.replace(/<[^>]*>/g, "");
+    const safeContent = attributes.isi || "";
+    const plainContent = safeContent.replace(/<[^>]*>/g, "");
     const excerpt = `${plainContent.substring(0, 200)}...`;
 
     // Convert OpenSID date format (DD-MM-YYYY HH:mm:ss) to ISO
     function parseOpenSIDDate(dateStr: string) {
+        if (!dateStr) return new Date(0).toISOString();
         // Split date and time
         const [datePart, timePart] = dateStr.split(" ");
-        const [day, month, year] = datePart.split("-");
+        const [day, month, year] = (datePart || "").split("-");
         const [hour, minute, second] = (timePart || "00:00:00").split(":");
 
         // Create ISO date string
-        return new Date(
+        const d = new Date(
             parseInt(year),
             parseInt(month) - 1,
             parseInt(day),
-            parseInt(hour),
-            parseInt(minute),
-            parseInt(second)
-        ).toISOString();
+            parseInt(hour || "0"),
+            parseInt(minute || "0"),
+            parseInt(second || "0")
+        );
+        return Number.isNaN(d.getTime()) ? new Date(0).toISOString() : d.toISOString();
     }
 
     const derivedSlug = attributes.slug || (attributes.url_slug ? attributes.url_slug.split("/").pop() || attributes.url_slug : "");
 
     return {
         id: parseInt(article.id),
-        title: decodeHtmlEntities(attributes.judul),
-        content: attributes.isi, // Keep HTML for detail page rendering
+        title: decodeHtmlEntities(attributes.judul || ""),
+        content: safeContent, // Keep HTML for detail page rendering
         excerpt,
         slug: derivedSlug,
         date: parseOpenSIDDate(attributes.tgl_upload),
         modified: parseOpenSIDDate(attributes.tgl_upload),
         link: `/berita/${derivedSlug}`, // Internal link format
         status: attributes.enabled === "1" ? "publish" : "draft",
-        readingTime: calculateReadingTime(attributes.isi),
+        readingTime: calculateReadingTime(safeContent),
 
         // Author information
         author: {
-            id: parseInt(attributes.author.id),
-            name: attributes.author.nama,
+            id: parseInt(attributes.author?.id || "0"),
+            name: attributes.author?.nama || "Admin Kalurahan",
             avatar: "/images/default-avatar.png",
         },
 

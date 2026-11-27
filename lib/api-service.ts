@@ -35,12 +35,50 @@ const DEFAULT_CONFIG: Required<Omit<ApiConfig, "baseUrl" | "cache">> = {
     retryDelay: 1000,
 };
 
-// Common CORS headers
+// Common CORS headers (configured via env; avoid hardcoding server-specific domains)
 export const CORS_HEADERS = {
-    "Access-Control-Allow-Origin": process.env.CORS_ORIGIN || process.env.NEXT_PUBLIC_SITE_URL || "https://devoneclickpondokrejo.slemankab.go.id",
+    "Access-Control-Allow-Origin": process.env.CORS_ORIGIN || process.env.NEXT_PUBLIC_SITE_URL || "*",
     "Access-Control-Allow-Methods": "GET, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
 };
+
+/**
+ * Resolve CORS headers dynamically per request so deployments work on any domain (Kominfo, VPS, localhost).
+ */
+export function getCorsHeaders(request?: Request): Record<string, string> {
+    const configuredOrigin = process.env.CORS_ORIGIN || process.env.NEXT_PUBLIC_SITE_URL;
+    if (configuredOrigin) {
+        return {
+            "Access-Control-Allow-Origin": configuredOrigin,
+            "Access-Control-Allow-Methods": CORS_HEADERS["Access-Control-Allow-Methods"],
+            "Access-Control-Allow-Headers": CORS_HEADERS["Access-Control-Allow-Headers"],
+            Vary: "Origin",
+        };
+    }
+
+    const requestOrigin = request?.headers.get("origin");
+    const host = request?.headers.get("x-forwarded-host") || request?.headers.get("host");
+    if (requestOrigin && host) {
+        try {
+            const originHost = new URL(requestOrigin).host;
+            if (originHost === host) {
+                return {
+                    "Access-Control-Allow-Origin": requestOrigin,
+                    "Access-Control-Allow-Methods": CORS_HEADERS["Access-Control-Allow-Methods"],
+                    "Access-Control-Allow-Headers": CORS_HEADERS["Access-Control-Allow-Headers"],
+                    Vary: "Origin",
+                };
+            }
+        } catch {
+            // Ignore malformed Origin header
+        }
+    }
+
+    return {
+        "Access-Control-Allow-Methods": CORS_HEADERS["Access-Control-Allow-Methods"],
+        "Access-Control-Allow-Headers": CORS_HEADERS["Access-Control-Allow-Headers"],
+    };
+}
 
 /**
  * Sleep utility for retry delays
@@ -249,9 +287,10 @@ export const opensidApi = new ApiService({
  */
 export const sdgsApi = new ApiService({
     baseUrl: process.env.SDGS_API_URL || "https://sid.kemendesa.go.id",
-    timeout: 10000,
+    timeout: 8000,
+    retries: 1,
     cache: {
-        revalidate: 60 * 60 * 24 * 30, // 30 days
+        revalidate: 3600, // 1 hour
     },
 });
 
@@ -269,10 +308,11 @@ export const externalApi = new ApiService({
  * Local API service (for internal API calls)
  */
 const LOCAL_BASE_URL =
+    process.env.INTERNAL_API_URL ||
     process.env.NEXT_PUBLIC_SITE_URL ||
     process.env.NEXTAUTH_URL ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined) ||
-    (process.env.NODE_ENV === "development" ? "http://localhost:5091" : "https://devoneclickpondokrejo.slemankab.go.id");
+    `http://127.0.0.1:${process.env.PORT || "5091"}`;
 
 export const localApi = new ApiService({
     baseUrl: LOCAL_BASE_URL,
@@ -303,10 +343,10 @@ export function createApiNextResponse<T>(
 /**
  * Helper function to handle OPTIONS requests for CORS
  */
-export function createCorsNextResponse(): NextResponse {
+export function createCorsNextResponse(request?: Request): NextResponse {
     return new NextResponse(null, {
         status: 200,
-        headers: CORS_HEADERS,
+        headers: getCorsHeaders(request),
     });
 }
 

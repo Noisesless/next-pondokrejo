@@ -10,5 +10,12 @@ export const { GET, OPTIONS } = createApiRouteHandler(async (request: NextReques
     }
 
     const response = await fetchSDGSData(locationCode);
-    return NextResponse.json(response.success ? response.data : response);
+    if (!response.success || !response.data) {
+        return NextResponse.json(
+            { error: response.error || "Failed to fetch SDGs data", message: response.message },
+            { status: response.status || 502 }
+        );
+    }
+
+    return NextResponse.json(response.data);
 });

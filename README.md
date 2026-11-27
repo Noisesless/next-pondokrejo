@@ -2,109 +2,107 @@
   <img src="public/images/logo.png" width="120" alt="Logo Kalurahan Pondokrejo" />
 </p>
 
-# Portal Pondokrejo
+# Portal Kalurahan Pondokrejo
 
-Portal Pondokrejo adalah aplikasi web yang berfungsi sebagai pengumpul API (API aggregator) untuk menyajikan informasi publik dari berbagai sistem milik Kalurahan Pondokrejo. Portal ini tidak menjadi sumber data utama dan tidak menyimpan data konten ke database internal; konten ditampilkan dari layanan upstream yang relevan.
+Portal web resmi Kalurahan Pondokrejo yang berfungsi sebagai lapisan presentasi dan API aggregator untuk menyajikan informasi publik, statistik kependudukan, transparansi anggaran, serta layanan digital kalurahan dari berbagai sistem sumber.
 
-## Tujuan
-- Menyediakan satu pintu akses informasi publik yang konsisten, cepat, dan mudah diakses.
-- Mengurangi duplikasi implementasi antarmuka dengan memusatkan konsumsi API dari sistem yang sudah ada.
-- Menjadi lapisan presentasi (presentation layer) dan integrasi (integration layer) bagi layanan yang berbeda.
+## Daftar Isi
+- [Tujuan & Sumber Data](#tujuan--sumber-data)
+- [Tech Stack & Prasyarat](#tech-stack--prasyarat)
+- [Mulai Cepat](#mulai-cepat)
+- [Skrip & Pengujian](#skrip--pengujian)
+- [Variabel Environment](#variabel-environment)
+- [Keamanan & Operasional](#keamanan--operasional)
+- [Dokumentasi Teknis](#dokumentasi-teknis)
 
-## Sumber Data
-Portal mengambil data dari beberapa layanan, antara lain:
-- OpenSID (arsip/berita, wilayah, PPID, keuangan, dan endpoint internal lain yang relevan)
-- SDGs
-- IDM
-- Sistem/layanan internal lain yang dipublikasikan melalui API
+## Tujuan & Sumber Data
+Portal ini menyediakan satu pintu akses informasi publik tanpa menyimpan data konten utama di database internal. Konten diambil secara on-demand melalui `app/api/*` dari sistem sumber:
+- **OpenSID Pondokrejo:** arsip berita (`/internal_api/arsip`), 27 kategori statistik kependudukan, IDM, APBDes, PPID, pembangunan, peta, wilayah administratif, serta Lapak UMKM.
+- **SDGs:** Kemendesa (`sid.kemendesa.go.id`) dengan fallback otomatis ke OpenSID `/internal_api/sdgs` dan snapshot lokal.
+- **Layanan Terintegrasi Lain:** Perpustakaan (`pustaka.pondokrejo.id`), TTG (`ttg.pondokrejo.id`), Komunitas (`komunitas.pondokrejo.id`), Posyandu Sleman, serta sensor IoT ThingSpeak.
 
-## Cara Kerja (Ringkas)
-- Aplikasi client dan server memanggil route internal `app/api/*` sebagai antarmuka terpadu.
-- Untuk beberapa sumber eksternal, portal menyediakan proxy untuk menghindari masalah CORS dan menambahkan caching.
-- Konten ditampilkan secara on-demand dari sumber upstream, dengan mekanisme cache/revalidate sesuai kebutuhan.
+## Tech Stack & Prasyarat
+| Lapisan | Teknologi | Versi |
+|---|---|---|
+| Framework | Next.js (App Router, Turbopack) | `^16.4.6` |
+| UI Runtime | React & React DOM | `^19.3.1` |
+| Styling & Komponen | Tailwind CSS v4 + Radix UI + Lucide Icons | `^4` |
+| Auth & ORM (Opsional) | NextAuth v5 + Prisma Client (MySQL) | `^5.0.0-beta.32` / `^6.18.0` |
+| Runtime | Node.js & npm | Node `>=20` |
 
-## Prasyarat
-- Node.js dan npm
-- Environment variables (lihat `.env.example`)
+## Mulai Cepat
 
-## Menjalankan Lokal
-```bash
-npm install
-npm run dev
-```
+1. **Siapkan konfigurasi lokal:**
+   ```bash
+   cp .env.example .env
+   ```
+   Sesuaikan variabel di `.env` sesuai lingkungan lokal atau server target.
 
-Buka: http://localhost:5091
+2. **Instal dependensi:**
+   ```bash
+   npm install
+   npx prisma generate
+   ```
 
-## Build dan Menjalankan Production
-```bash
-npm run build
-npm run start
-```
+3. **Jalankan server development:**
+   ```bash
+   npm run dev
+   ```
+   Aplikasi berjalan di `http://localhost:5091`.
 
-## Konfigurasi Environment (Umum)
-- `OPENSID_API_URL`: base URL OpenSID (jika diperlukan)
-- `NEXT_PUBLIC_SITE_URL`: base URL portal (untuk produksi)
-- `CORS_ORIGIN`: origin yang diizinkan mengakses API portal
-- `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`: konfigurasi rate limiting route `/api`
+4. **Build dan jalankan production:**
+   ```bash
+   npm run build
+   npm run start
+   ```
+
+## Skrip & Pengujian
+| Perintah | Fungsi |
+|---|---|
+| `npm run dev` | Menjalankan Next.js development server di port `5091` |
+| `npm run build` | Generate Prisma Client dan kompilasi build production |
+| `npm run start` | Menjalankan server production |
+| `npm run lint` | Memeriksa style dan aturan ESLint |
+| `npm run db-push` | Sinkronisasi skema Prisma ke MySQL |
+| `npm run db-seed` | Mengisi data awal database dari `prisma/seed.ts` |
+
+## Variabel Environment
+> Nilai asli hanya disimpan di `.env` lokal/server dan tidak pernah di-commit. Lihat `.env.example` untuk template lengkap.
+
+| Variabel | Wajib | Keterangan |
+|---|---|---|
+| `NEXT_PUBLIC_SITE_URL` | Ya (Prod) | URL publik portal (metadata & CORS fallback) |
+| `PORT` | Opsional | Port aplikasi Node.js (default `5091`) |
+| `OPENSID_API_URL` | Opsional | Base URL API OpenSID |
+| `SDGS_API_URL` | Opsional | Base URL API SDGs Kemendesa |
+| `CORS_ORIGIN` | Opsional | Origin CORS yang diizinkan untuk `/api/*` |
+| `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX` | Opsional | Konfigurasi rate limiting `/api/*` |
+| `AUTH_SECRET`, `DATABASE_URL` | Opsional | Diperlukan bila fitur `/login` internal diaktifkan |
 
 ## Keterangan Data Pribadi
-Portal Pondokrejo tidak melakukan pengumpulan, perekaman, maupun penyimpanan data pribadi pengguna secara mandiri. Portal ini berfungsi sebagai media penyajian informasi yang bersumber dari sistem/layanan upstream milik Kalurahan Pondokrejo. Dengan demikian, kewajiban pengelolaan dan pemenuhan ketentuan perlindungan data pribadi melekat pada sistem sumber sesuai kewenangan dan kebijakan masing-masing. Portal Pondokrejo tetap menerapkan pengamanan teknis yang wajar untuk menjaga integritas layanan.
+Portal Pondokrejo tidak melakukan pengumpulan, perekaman, maupun penyimpanan data pribadi warga secara mandiri. Kewajiban pengelolaan data pribadi melekat pada masing-masing sistem sumber sesuai kewenangannya.
 
-## Keamanan dan Operasional
-- Security headers dan Content Security Policy (CSP) dikonfigurasi global di `next.config.ts`.
-- CORS distandarkan untuk route API utama melalui helper internal dan dibatasi oleh konfigurasi environment.
-- Rate limiting diterapkan pada route `/api` melalui `middleware.ts`.
-- Ringkasan audit fix terbaru tersedia di [AUDIT_FIX_LATEST.md](./AUDIT_FIX_LATEST.md).
+## Keamanan & Operasional
+- Security headers (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, dan `Strict-Transport-Security` khusus HTTPS) dikelola di `next.config.ts` dan `middleware.ts`.
+- CORS dinamis per-request melalui helper `getCorsHeaders()` tanpa hardcode domain tertentu.
+- Rate limiting in-memory dengan pruning otomatis diterapkan di `middleware.ts` untuk `/api/*`.
+- Sanitasi HTML diterapkan pada konten upstream (`lib/sanitize.ts`), serta proteksi sesi pada endpoint mutasi internal (`lib/auth-guard.ts`).
+- Catatan rilis & riwayat perbaikan pentest terdahulu: [RELEASE_NOTES.md](./RELEASE_NOTES.md) dan [AUDIT_FIX_LATEST.md](./AUDIT_FIX_LATEST.md).
 
----
-
-## 🔐 Pembaruan Keamanan — Pentest VULN-01 s/d VULN-08
-
-> **Tanggal perbaikan:** 11 Juni 2026 · Commit `aaa2700`
-
-Berikut ringkasan perbaikan hasil penetration testing (pentest) yang telah diterapkan:
-
-### VULN-01 — Redirect ke Pengaduan Eksternal (Unvalidated Redirect)
-Seluruh tautan `/pengaduan` internal dialihkan ke sistem pengaduan resmi OpenSID:
-`https://pondokrejo.sleman-desa.id/index.php/pengaduan`
-Halaman internal `/pengaduan` beserta komponen `PengaduanDisplay` dihapus untuk menghilangkan permukaan serangan formulir yang tidak divalidasi.
-
-### VULN-02 — Halaman & API Pengaduan Internal Dihapus
-Route `app/api/pengaduan/route.ts` dan halaman `app/pengaduan/page.tsx` dihapus sepenuhnya (~170+ baris). Fungsionalitas pengaduan diserahkan ke sistem upstream (OpenSID).
-
-### VULN-03 — Metadata URL Hardcoded (Information Disclosure)
-URL produksi di `app/layout.tsx` diperbarui dari domain lama (`pondokrejo.clasnet.co.id`) ke domain resmi (`devoneclickpondokrejo.slemankab.go.id`) untuk menghindari kebocoran informasi infrastruktur internal.
-
-### VULN-04 — Rate Limiting Header Tidak Transparan
-Middleware rate limiting diperbarui untuk menyertakan header standar RFC:
-- `X-RateLimit-Limit` — batas maksimum request per window
-- `X-RateLimit-Remaining` — sisa request yang diizinkan
-- `X-RateLimit-Reset` — waktu reset dalam Unix timestamp
-
-Header ini disertakan baik pada respons normal maupun respons `429 Too Many Requests`.
-
-### VULN-05 — Navigasi Header Tidak Membedakan Link Eksternal
-Link **Pengaduan** di `Header.tsx` dan `MobileNavigation.tsx` tidak ditandai sebagai eksternal, sehingga membuka tautan di tab yang sama tanpa `noopener noreferrer`. Kini semua link eksternal menggunakan:
-```html
-target="_blank" rel="noopener noreferrer"
-```
-
-### VULN-06 — API Peta Tanpa Validasi Input
-`app/api/peta/route.ts` diperbarui dengan validasi dan sanitasi parameter query agar tidak meneruskan input mentah ke upstream.
-
-### VULN-07 — API SDGs Detail Tanpa Pembatasan Akses
-`app/api/sdgs/detail/[goal]/route.ts` diperbarui dengan penanganan error yang lebih ketat dan pembatasan response untuk mencegah eksposur data yang tidak diperlukan.
-
-### VULN-08 — Link Pengaduan di Footer Tanpa Atribut External
-`components/layout/Footer.tsx` diperbarui: semua link ke sistem pengaduan eksternal kini menggunakan flag `external: true` sehingga dirender dengan atribut keamanan yang benar (`target="_blank" rel="noopener noreferrer"`).
-
----
-
-> Untuk detail teknis lengkap, lihat [AUDIT_FIX_LATEST.md](./AUDIT_FIX_LATEST.md) dan [RELEASE_NOTES.md](./RELEASE_NOTES.md).
-
-## Dokumen
-- [RELEASE_NOTES.md](./RELEASE_NOTES.md)
-- [AUDIT_FIX_LATEST.md](./AUDIT_FIX_LATEST.md)
+## Dokumentasi Teknis
+| Dokumen | Isi |
+|---|---|
+| [Arsitektur](.docs/architecture.md) | Aliran data dan pemisahan layer aplikasi |
+| [Spesifikasi API](.docs/api-spec.md) | Daftar endpoint, metode auth, dan sumber upstream |
+| [Skema Database](.docs/database.md) | Struktur model Prisma & penggunaan runtime |
+| [Peta Route](.docs/routes.md) | Halaman frontend, API routes, dan middleware |
+| [Graf Dependensi](.docs/dependency-graph.md) | File kritis, high-impact, dan leaf modules |
+| [Panduan Deploy](.docs/deployment.md) | Checklist production, matriks env, dan rollback |
+| [Design System](.docs/design-system.md) | Palet warna, tipografi, komponen, dan breakpoint |
+| [Tech Stack](.docs/tech-stack.md) | Inventaris dependensi `prod` vs `dev` dan status OSV CVE |
+| [Quality Review](.docs/quality_review.md) | Hasil audit lint, status endpoint, dan temuan teknis |
+| [Security Audit](.docs/security-audit.md) | Hasil audit keamanan OWASP, secret scan, dan remediations |
+| [Issue Tracker](.docs/issues.md) | Catatan issue dan status penyelesaian |
 
 <p align="center">
   <img src="public/images/clasnet-group.svg" width="140" alt="Clasnet Group" />

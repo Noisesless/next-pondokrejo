@@ -1,11 +1,16 @@
 import type { NextConfig } from "next";
 
+const extraDevOrigins = (process.env.ALLOWED_DEV_ORIGINS || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
 const nextConfig: NextConfig = {
     reactCompiler: true,
     cacheComponents: true,
     poweredByHeader: false,
 
-    allowedDevOrigins: ['*.clasnet.co.id'],
+    allowedDevOrigins: ['localhost', '127.0.0.1', '*.slemankab.go.id', '*.pondokrejo.id', ...extraDevOrigins],
 
     async headers() {
         return [
@@ -43,10 +48,6 @@ const nextConfig: NextConfig = {
                     {
                         key: 'Permissions-Policy',
                         value: 'geolocation=(), microphone=(), camera=()'
-                    },
-                    {
-                        key: 'Strict-Transport-Security',
-                        value: 'max-age=31536000; includeSubDomains; preload'
                     }
                 ]
             }

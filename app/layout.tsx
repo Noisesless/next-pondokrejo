@@ -20,8 +20,10 @@ const geistMono = Geist_Mono({
     subsets: ["latin"],
 });
 
+const SITE_URL = env.NEXT_PUBLIC_SITE_URL || "https://pondokrejo.slemankab.go.id";
+
 export const metadata: Metadata = {
-    metadataBase: new URL(env.NEXT_PUBLIC_SITE_URL || "https://devoneclickpondokrejo.slemankab.go.id"),
+    metadataBase: new URL(SITE_URL),
     title: "Portal Resmi Kalurahan Pondokrejo - Sleman, DIY",
     description:
         "Portal resmi Pemerintah Kalurahan Pondokrejo, Kabupaten Sleman, DIY. Informasi lengkap layanan publik, berita terkini, dan transparansi pemerintahan kalurahan.",
@@ -33,7 +35,7 @@ export const metadata: Metadata = {
         description: "Portal resmi Pemerintah Kalurahan Pondokrejo, Kabupaten Sleman, DIY",
         type: "website",
         locale: "id_ID",
-        url: "https://devoneclickpondokrejo.slemankab.go.id",
+        url: SITE_URL,
         siteName: env.APP_NAME || "Portal Kalurahan Pondokrejo",
         images: [
             {
