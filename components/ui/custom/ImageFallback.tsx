@@ -9,36 +9,61 @@ interface ImageFallbackProps extends Omit<ImageProps, "src"> {
     iconSize?: number;
 }
 
+function normalizeSrc(url: string | null | undefined, defaultFallback?: string, iconSize = 48): string | null {
+    if (!url || typeof url !== "string") {
+        return iconSize > 20 && defaultFallback ? defaultFallback : null;
+    }
+    const trimmed = url.trim();
+    if (!trimmed || trimmed.startsWith("data:image/svg+xml")) {
+        return iconSize > 20 && defaultFallback ? defaultFallback : null;
+    }
+    if (trimmed === "/images/default-avatar.png" || trimmed === "/images/placeholder-news.jpg") {
+        return iconSize <= 24 ? "/images/logo.png" : defaultFallback || "/images/home-desktop.png";
+    }
+    if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+    if (trimmed.startsWith("//")) return `https:${trimmed}`;
+    if (trimmed.startsWith("http://")) return trimmed.replace(/^http:\/\//i, "https://");
+    if (trimmed.startsWith("https://")) return trimmed;
+    return iconSize > 20 && defaultFallback ? defaultFallback : null;
+}
+
 export default function ImageFallback({
     src,
-    _fallbackSrc,
+    _fallbackSrc = "/images/home-desktop.png",
     iconSize = 48,
     alt = "",
     className = "",
+    unoptimized,
     ...props
 }: ImageFallbackProps) {
-    // Validate and normalize the source URL
-    const normalizeSrc = (url: string | null | undefined) => {
-        if (!url || typeof url !== "string") return null;
-        // If it's a relative path, return null to show fallback
-        if (url.startsWith("/") && !url.startsWith("//")) return null;
-        // If it doesn't start with http, return null
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return null;
-        return url;
-    };
+    const normalized = normalizeSrc(src, _fallbackSrc, iconSize);
+    const [fallbackTriggeredFor, setFallbackTriggeredFor] = useState<string | null>(null);
+    const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-    const [imgSrc, setImgSrc] = useState(normalizeSrc(src));
-    const [hasError, setHasError] = useState(!normalizeSrc(src));
+    const activeSrc =
+        normalized && fallbackTriggeredFor === normalized && _fallbackSrc && normalized !== _fallbackSrc && iconSize > 20
+            ? _fallbackSrc
+            : normalized;
+
+    const hasError = !activeSrc || failedSrc === activeSrc;
 
     const handleError = () => {
-        if (!hasError) {
-            setHasError(true);
-            setImgSrc(null);
+        if (
+            normalized &&
+            fallbackTriggeredFor !== normalized &&
+            _fallbackSrc &&
+            activeSrc !== _fallbackSrc &&
+            iconSize > 20
+        ) {
+            setFallbackTriggeredFor(normalized);
+            return;
+        }
+        if (activeSrc) {
+            setFailedSrc(activeSrc);
         }
     };
 
-    // If no image or error occurred, show fallback
-    if (hasError || !imgSrc) {
+    if (hasError || !activeSrc) {
         return (
             <div
                 className={`flex items-center justify-center bg-[#1f2b44] text-green-100 ${className}`}
@@ -49,5 +74,18 @@ export default function ImageFallback({
         );
     }
 
-    return <Image src={imgSrc} alt={alt} className={className} onError={handleError} {...props} />;
+    const shouldUnoptimize =
+        unoptimized ??
+        (activeSrc.includes("slemankab.go.id") || activeSrc.includes("www.pondokrejo.sleman-desa.id"));
+
+    return (
+        <Image
+            src={activeSrc}
+            alt={alt}
+            className={className}
+            unoptimized={shouldUnoptimize}
+            onError={handleError}
+            {...props}
+        />
+    );
 }

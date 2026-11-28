@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchOpenSIDArsip, createApiRouteHandler } from "@/lib/api-helpers";
+import { fetchWordPressOnlyPosts } from "@/lib/wordpress";
 
 // Type definitions for OpenSID article structure
 interface OpenSIDAuthor {
@@ -252,14 +253,17 @@ function parseOpenSIDDate(dateStr: string): string {
 export const { GET, OPTIONS } = createApiRouteHandler(async (request: NextRequest) => {
     try {
         // Access searchParams to force dynamic evaluation at runtime
-        const _dynamicTrigger = request.nextUrl.searchParams.get("_t");
+        void request.nextUrl.searchParams.get("_t");
         const firstPageResponse = await fetchOpenSIDArsip(1);
 
         if (!firstPageResponse.success || !firstPageResponse.data) {
             throw new Error(firstPageResponse.message || "Gagal mengambil data OpenSID");
         }
 
-        const rawFirstPage = firstPageResponse.data as { data?: OpenSIDArticle[]; meta?: any };
+        const rawFirstPage = firstPageResponse.data as {
+            data?: OpenSIDArticle[];
+            meta?: { pagination?: { total_pages?: number } };
+        };
         let articles = rawFirstPage.data ?? [];
 
         // Check if there are more pages and fetch them in parallel
@@ -282,29 +286,55 @@ export const { GET, OPTIONS } = createApiRouteHandler(async (request: NextReques
 
         const siteBaseUrl = "https://pondokrejo.sleman-desa.id";
 
-        const toAbsoluteImageUrl = (imageUrl: string | null): string | null => {
-            if (!imageUrl) return null;
-            if (!imageUrl.includes("/")) {
-                return `${siteBaseUrl}/desa/upload/artikel/sedang_${imageUrl}`;
+        const toAbsoluteImageUrl = (imageUrl: string | null | undefined, htmlContent?: string): string => {
+            let raw = imageUrl;
+            if (!raw && htmlContent) {
+                const imgMatch = htmlContent.match(/<img[^>]+src=["']([^"']+)["']/i);
+                if (imgMatch?.[1]) {
+                    raw = imgMatch[1];
+                }
             }
-            if (imageUrl.startsWith("/")) {
-                return `${siteBaseUrl}${imageUrl}`.replace(/^http:\/\//i, "https://");
+            if (!raw) return "/images/home-desktop.png";
+            if (raw.startsWith("/images/") || raw.startsWith("/favicon") || raw.startsWith("/uploads/")) {
+                return raw;
             }
-            return imageUrl.replace(/^http:\/\//i, "https://");
+            if (!raw.includes("/")) {
+                return `${siteBaseUrl}/desa/upload/artikel/sedang_${raw}`;
+            }
+            if (raw.startsWith("/") && !raw.startsWith("//")) {
+                return `${siteBaseUrl}${raw}`.replace(/^http:\/\//i, "https://");
+            }
+            return raw
+                .replace(/^http:\/\//i, "https://")
+                .replace(/^https:\/\/www\.pondokrejo\.sleman-desa\.id/i, siteBaseUrl);
         };
 
+        // Filter out static profile pages (tipe === "statis" or uncategorized static pages)
+        const dynamicArticles = articles.filter((article: OpenSIDArticle & { attributes: { tipe?: string } }) => {
+            if (!article?.attributes) return false;
+            if (article.attributes.tipe === "statis") return false;
+            if (!article.attributes.category) return false;
+            return true;
+        });
+
         // Transform OpenSID data to match expected format for homepage
-        const transformedPosts = articles.map((article: OpenSIDArticle) => {
+        const transformedPosts = dynamicArticles.map((article: OpenSIDArticle) => {
             const attributes = article.attributes;
             const derivedSlug = attributes.slug || (attributes.url_slug ? attributes.url_slug.split("/").pop() || attributes.url_slug : "");
+            const cleanTitle = decodeHtmlEntities(attributes.judul);
+            const plainExcerpt = decodeHtmlEntities((attributes.isi || "").replace(/<[^>]*>/g, " "))
+                .replace(/\s+/g, " ")
+                .trim();
 
             return {
                 id: article.id,
-                title: decodeHtmlEntities(attributes.judul),
+                title: cleanTitle,
                 slug: derivedSlug,
-                excerpt: `${decodeHtmlEntities(attributes.isi.replace(/<[^>]*>/g, "")).substring(0, 200)}...`,
+                excerpt: plainExcerpt
+                    ? `${plainExcerpt.substring(0, 200)}...`
+                    : `${cleanTitle} - Klik untuk membaca detail informasi selengkapnya.`,
                 content: attributes.isi,
-                featuredImage: toAbsoluteImageUrl(attributes.gambar),
+                featuredImage: toAbsoluteImageUrl(attributes.gambar, attributes.isi),
                 readingTime: calculateReadingTime(attributes.isi),
                 author: {
                     name: attributes.author?.nama ?? "Admin Kalurahan",
@@ -336,8 +366,46 @@ export const { GET, OPTIONS } = createApiRouteHandler(async (request: NextReques
             };
         });
 
+        // Merge with WordPress 3-Layer Hybrid posts (Live WP -> Local data/wp-posts.json)
+        const wpPosts = await fetchWordPressOnlyPosts(50);
+        const wpMapped = wpPosts.map((post) => ({
+            id: String(post.id),
+            title: post.title,
+            slug: post.slug,
+            excerpt: post.excerpt,
+            content: post.content,
+            featuredImage: post.featuredImage,
+            readingTime: post.readingTime,
+            author: {
+                name: post.author.name,
+                avatar: post.author.avatar || "/images/default-avatar.png",
+            },
+            category: post.categories[0]?.name ?? "Berita",
+            categories: post.categories,
+            tags: post.tags,
+            publishedAt: post.date,
+            updatedAt: post.modified,
+            link: `/berita/${post.slug}`,
+            readTime: post.readingTime,
+            isBreaking: false,
+            isFeatured: false,
+            isPinned: false,
+            viewCount: post.viewCount || 0,
+            likeCount: 0,
+            commentCount: 0,
+            shareCount: 0,
+            isBookmarked: false,
+        }));
+
+        const seenSlugs = new Set<string>();
+        const combinedPosts = [...wpMapped, ...transformedPosts].filter((item) => {
+            if (!item.slug || seenSlugs.has(item.slug)) return false;
+            seenSlugs.add(item.slug);
+            return true;
+        });
+
         // Sort by date (newest first) and take the top 20
-        const sortedPosts = transformedPosts
+        const sortedPosts = combinedPosts
             .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
             .slice(0, 20);
 

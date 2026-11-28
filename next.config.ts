@@ -86,6 +86,12 @@ const nextConfig: NextConfig = {
                 pathname: '/wp-content/uploads/**',
             },
             {
+                protocol: 'https',
+                hostname: 'pondokrejosid.slemankab.go.id',
+                port: '',
+                pathname: '/wp-content/uploads/**',
+            },
+            {
                 protocol: 'http',
                 hostname: 'www.pondokrejo.sleman-desa.id',
                 port: '',
@@ -96,6 +102,12 @@ const nextConfig: NextConfig = {
                 hostname: 'www.pondokrejo.sleman-desa.id',
                 port: '',
                 pathname: '/storage-desa/**',
+            },
+            {
+                protocol: 'https',
+                hostname: 'www.pondokrejo.sleman-desa.id',
+                port: '',
+                pathname: '/desa/upload/**',
             },
             {
                 protocol: 'http',

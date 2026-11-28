@@ -34,9 +34,17 @@ yarn-error.log*
 .env*
 !.env.example
 
-# docs & scratchpad
-/.docs/
+# docs & scratchpad (internal AI files excluded; /.docs/*.md project docs are tracked)
+.docs/design-ledger.json
 /.scratchpad/
+/handover.md
+/prd.md
+/todo.md
+/issues.md
+/app-context.md
+*.sqlite
+*.db
+*.log
 AGENTS.md
 
 # vercel

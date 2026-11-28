@@ -8,7 +8,7 @@
 
 import { useState, useEffect, Suspense } from "react";
 import { useParams } from "next/navigation";
-import Image from "next/image";
+import ImageFallback from "@/components/ui/custom/ImageFallback";
 import Link from "next/link";
 import { Calendar, Clock, User, ArrowLeft, Share2, MessageSquare, Eye, Tag, Folder } from "lucide-react";
 import { toast } from "sonner";
@@ -112,7 +112,7 @@ function NewsDetailContent() {
                 }
 
                 setPost(postData);
-                setViewCount(postData.viewCount);
+                setViewCount((postData.viewCount || 0) + 1);
 
                 // Load related posts (posts with same categories)
                 if (postData.categories.length > 0) {
@@ -134,13 +134,6 @@ function NewsDetailContent() {
 
         loadPost();
     }, [slug]);
-
-    // Update view count (simulated)
-    useEffect(() => {
-        if (post && !loading) {
-            setViewCount((prev) => prev + 1);
-        }
-    }, [post, loading]);
 
     // Loading state
     if (loading) {
@@ -285,7 +278,7 @@ function NewsDetailContent() {
                     <Card className="mb-8 overflow-hidden pt-0">
                         {/* Featured Image */}
                         <div className="relative h-64 md:h-96">
-                            <Image
+                            <ImageFallback
                                 src={post.featuredImage}
                                 alt={post.featuredImageAlt}
                                 fill
@@ -405,7 +398,7 @@ function NewsDetailContent() {
                                             className="group block"
                                         >
                                             <div className="relative aspect-video rounded-lg overflow-hidden mb-3">
-                                                <Image
+                                                <ImageFallback
                                                     src={relatedPost.featuredImage}
                                                     alt={relatedPost.featuredImageAlt}
                                                     fill

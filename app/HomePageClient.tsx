@@ -62,12 +62,14 @@ interface ServerData {
     }>;
     pengumuman: Array<{
         id: number;
+        slug?: string;
         judul: string;
         prioritas: string;
         konten: string;
     }>;
     events: Array<{
         id: number;
+        slug?: string;
         nama: string;
         tanggal: string;
         waktu: string;
@@ -95,6 +97,104 @@ export function HomePageClient({ serverData }: { serverData: ServerData }) {
     const { weatherData } = useWeatherAnimation();
     const { holidays, loading: holidaysLoading, error: holidaysError } = useHolidays(10);
     const [selectedYear, setSelectedYear] = React.useState<number>(2024);
+    const [livePengumuman, setLivePengumuman] = React.useState<ServerData["pengumuman"]>([]);
+    const [liveEvents, setLiveEvents] = React.useState<ServerData["events"]>([]);
+
+    React.useEffect(() => {
+        let mounted = true;
+        async function fetchDynamicWidgets() {
+            try {
+                const [pengRes, arsipRes] = await Promise.all([
+                    fetch(`/api/pengumuman?limit=6&_t=${Date.now()}`, { cache: "no-store" }),
+                    fetch(`/api/opensid-proxy?_t=${Date.now()}`, { cache: "no-store" }),
+                ]);
+
+                if (mounted && pengRes.ok) {
+                    const pengJson = await pengRes.json();
+                    if (Array.isArray(pengJson?.data) && pengJson.data.length > 0) {
+                        setLivePengumuman(
+                            pengJson.data.slice(0, 5).map(
+                                (
+                                    item: {
+                                        id?: number;
+                                        slug?: string;
+                                        judul?: string;
+                                        prioritas?: string;
+                                        konten?: string;
+                                    },
+                                    idx: number
+                                ) => ({
+                                    id: Number(item.id) || idx + 1,
+                                    slug: item.slug,
+                                    judul: item.judul || "Pengumuman Kalurahan",
+                                    prioritas: (item.prioritas || "normal").toLowerCase(),
+                                    konten: item.konten || "",
+                                })
+                            )
+                        );
+                    }
+                }
+
+                if (mounted && arsipRes.ok) {
+                    const arsipJson = await arsipRes.json();
+                    const rawList = Array.isArray(arsipJson?.data) ? arsipJson.data : [];
+                    const agendaItems = rawList.filter(
+                        (a: { attributes?: { category?: { kategori?: string } } }) =>
+                            a?.attributes?.category?.kategori?.toLowerCase().includes("agenda")
+                    );
+                    const sourceEvents = agendaItems.length >= 4 ? agendaItems.slice(0, 4) : rawList.slice(0, 4);
+                    if (sourceEvents.length > 0) {
+                        setLiveEvents(
+                            sourceEvents.map(
+                                (
+                                    a: {
+                                        id?: string;
+                                        attributes?: {
+                                            judul?: string;
+                                            slug?: string;
+                                            url_slug?: string;
+                                            tgl_upload?: string;
+                                            category?: { kategori?: string };
+                                        };
+                                    },
+                                    idx: number
+                                ) => {
+                                    const attrs = a.attributes || {};
+                                    const slug =
+                                        attrs.slug ||
+                                        (attrs.url_slug ? attrs.url_slug.split("/").pop() || attrs.url_slug : "");
+                                    const [dPart, tPart] = (attrs.tgl_upload || "").split(" ");
+                                    const [day, month, year] = (dPart || "").split("-");
+                                    const isoDate =
+                                        year && month && day
+                                            ? new Date(Number(year), Number(month) - 1, Number(day)).toISOString()
+                                            : new Date().toISOString();
+                                    return {
+                                        id: Number(a.id) || idx + 1,
+                                        slug,
+                                        nama: (attrs.judul || "Kegiatan Kalurahan").replace(/<[^>]*>/g, ""),
+                                        tanggal: isoDate,
+                                        waktu: (tPart || "08:00").substring(0, 5),
+                                        lokasi: "Kalurahan Pondokrejo",
+                                        kategori: attrs.category?.kategori || "Agenda",
+                                    };
+                                }
+                            )
+                        );
+                    }
+                }
+            } catch {
+                // Keep fallback serverData if network fails
+            }
+        }
+        void fetchDynamicWidgets();
+        return () => {
+            mounted = false;
+        };
+    }, []);
+
+    const activePengumuman = livePengumuman.length > 0 ? livePengumuman : serverData.pengumuman;
+    const activeEvents = liveEvents.length > 0 ? liveEvents : serverData.events;
 
     // Calculate available years (2021 to current year)
     // Using fixed current year to avoid Next.js prerender issues
@@ -374,9 +474,13 @@ export function HomePageClient({ serverData }: { serverData: ServerData }) {
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-3">
-                                {serverData.pengumuman.slice(0, 5).map((item) => (
-                                    <Link href="#" key={item.id} className="flex items-start pb-0 last:pb-4">
-                                        <div className="border-l-4 border-primary pl-3 bg-white p-2 hover:scale-102 shadow-sm hover:shadow-md rounded-md">
+                                {activePengumuman.slice(0, 5).map((item) => (
+                                    <Link
+                                        href={item.slug ? `/berita/${item.slug}` : "/pengumuman"}
+                                        key={`${item.id}-${item.slug || item.judul}`}
+                                        className="flex items-start pb-0 last:pb-4"
+                                    >
+                                        <div className="w-full border-l-4 border-primary pl-3 bg-white p-2 hover:scale-102 shadow-sm hover:shadow-md rounded-md">
                                             <div className="flex items-center gap-2 mb-1">
                                                 <Badge
                                                     variant={
@@ -555,8 +659,11 @@ export function HomePageClient({ serverData }: { serverData: ServerData }) {
                             </CardHeader>
                             <CardContent>
                                 <div className="space-y-4">
-                                    {serverData.events.map((event) => (
-                                        <Link key={event.id} href="#">
+                                    {activeEvents.map((event) => (
+                                        <Link
+                                            key={`${event.id}-${event.slug || event.nama}`}
+                                            href={event.slug ? `/berita/${event.slug}` : "/kegiatan"}
+                                        >
                                             <div className="flex items-start space-x-3 pb-4 border-b last:border-0">
                                                 <EventDate event={event} />
                                                 <div className="flex-1">

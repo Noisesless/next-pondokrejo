@@ -56,7 +56,7 @@ interface OpenSIDApiResponse {
 const OPENSID_CONFIG = {
     baseUrl: `${env.OPENSID_API_URL ?? "https://pondokrejo.sleman-desa.id"}/internal_api/arsip`,
     postsPerPage: 50, // Increased to show more posts per page
-    cacheTimeout: 60 * 60 * 1000, // 1 jam cache
+    cacheTimeout: 30 * 1000, // 30 detik dynamic cache agar selalu segar saat website dibuka
 };
 
 // Default domain untuk fallback
@@ -124,7 +124,8 @@ function decodeHtmlEntities(text: string): string {
 let inFlightOpenSIDFetch: Promise<OpenSIDApiResponse | null> | null = null;
 
 // Base API function - now uses proxy with client cache & in-flight deduplication
-async function fetchFromOpenSID(_endpoint: string = "", params: Record<string, string> = {}) {
+async function fetchFromOpenSID(endpoint: string = "", params: Record<string, string> = {}) {
+    void endpoint;
     const hasParams = Object.keys(params).length > 0;
     if (!hasParams) {
         const cachedRaw = getCachedData("opensid-raw-response");
@@ -151,7 +152,7 @@ async function fetchFromOpenSID(_endpoint: string = "", params: Record<string, s
     const requestPromise = (async () => {
         try {
             const response = await fetch(url.toString(), {
-                next: { revalidate: OPENSID_CONFIG.cacheTimeout / 1000 },
+                cache: "no-store",
                 method: "GET",
                 headers: {
                     "User-Agent":
@@ -193,33 +194,52 @@ async function fetchFromOpenSID(_endpoint: string = "", params: Record<string, s
 // Transform OpenSID article ke format aplikasi
 function transformArticle(article: OpenSIDArticle) {
     const { attributes } = article;
+    const safeContent = attributes.isi || "";
 
-    // Featured image with fallback - OpenSID uses /desa/upload/artikel/sedang_ prefix
-    let featuredImage =
-        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect width='100%25' height='100%25' fill='%231f2b44'/%3E%3Ctext x='50%25' y='50%25' font-family='Arial' font-size='20' fill='%23ffffff' text-anchor='middle' dy='.3em'%3ENo Image%3C/text%3E%3C/svg%3E";
-    if (attributes.gambar) {
-        // OpenSID image pattern: /desa/upload/artikel/sedang_<filename>
-        let imageUrl = attributes.gambar;
-
-        // If it's just a filename (no path), add the OpenSID path with sedang_ prefix
+    // Helper to resolve relative/filename/http image URLs
+    const resolveImageUrl = (rawUrl: string | null | undefined): string | null => {
+        if (!rawUrl || typeof rawUrl !== "string") return null;
+        let imageUrl = rawUrl.trim();
+        if (!imageUrl) return null;
+        if (
+            imageUrl.startsWith("/images/") ||
+            imageUrl.startsWith("/favicon") ||
+            imageUrl.startsWith("/uploads/")
+        ) {
+            return imageUrl;
+        }
         if (!imageUrl.includes("/")) {
             imageUrl = `${DEFAULT_DOMAIN}/desa/upload/artikel/sedang_${imageUrl}`;
-        } else {
-            // If it's a relative path, add base URL
-            if (imageUrl.startsWith("/")) {
-                imageUrl = `${DEFAULT_DOMAIN}${imageUrl}`;
-            }
-            // Force HTTPS
-            imageUrl = imageUrl.replace(/^http:\/\//i, "https://");
+        } else if (imageUrl.startsWith("/") && !imageUrl.startsWith("//")) {
+            imageUrl = `${DEFAULT_DOMAIN}${imageUrl}`;
         }
+        return imageUrl
+            .replace(/^http:\/\//i, "https://")
+            .replace(/^https:\/\/www\.pondokrejo\.sleman-desa\.id/i, DEFAULT_DOMAIN);
+    };
 
-        featuredImage = imageUrl;
+    // 1. Check attributes.gambar, 2. attributes.gambar1, 3. First <img> inside attributes.isi, 4. Fallback image
+    let featuredImage = resolveImageUrl(attributes.gambar) || resolveImageUrl(attributes.gambar1);
+    if (!featuredImage && safeContent) {
+        const imgMatch = safeContent.match(/<img[^>]+src=["']([^"']+)["']/i);
+        if (imgMatch?.[1]) {
+            featuredImage = resolveImageUrl(imgMatch[1]);
+        }
+    }
+    if (!featuredImage) {
+        featuredImage = "/images/home-desktop.png";
     }
 
-    // Generate excerpt from content
-    const safeContent = attributes.isi || "";
-    const plainContent = safeContent.replace(/<[^>]*>/g, "");
-    const excerpt = `${plainContent.substring(0, 200)}...`;
+    // Generate clean decoded excerpt from content
+    const decodedTitle = decodeHtmlEntities(attributes.judul || "");
+    const plainContent = decodeHtmlEntities(safeContent.replace(/<[^>]*>/g, " "))
+        .replace(/\s+/g, " ")
+        .trim();
+    const excerpt = plainContent
+        ? plainContent.length > 200
+            ? `${plainContent.substring(0, 200).trim()}...`
+            : plainContent
+        : `${decodedTitle} - Klik untuk membaca detail informasi selengkapnya.`;
 
     // Convert OpenSID date format (DD-MM-YYYY HH:mm:ss) to ISO
     function parseOpenSIDDate(dateStr: string) {

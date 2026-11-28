@@ -2,29 +2,31 @@
   <img src="public/images/logo.png" width="120" alt="Logo Kalurahan Pondokrejo" />
 </p>
 
-# Portal Kalurahan Pondokrejo
+# Portal Resmi Kalurahan Pondokrejo
 
-Portal web resmi Kalurahan Pondokrejo yang berfungsi sebagai lapisan presentasi dan API aggregator untuk menyajikan informasi publik, statistik kependudukan, transparansi anggaran, serta layanan digital kalurahan dari berbagai sistem sumber.
+Portal web resmi **Kalurahan Pondokrejo, Kapanewon Tempel, Kabupaten Sleman, D.I. Yogyakarta** yang berfungsi sebagai lapisan presentasi dan API aggregator untuk menyajikan berita & pengumuman publik secara dinamis, statistik kependudukan real-time, transparansi anggaran APBKal, Indeks Desa Mandiri (IDM), SDGs, serta layanan digital kalurahan.
 
 ## Daftar Isi
-- [Tujuan & Sumber Data](#tujuan--sumber-data)
+- [Fitur & Sumber Data Dinamis](#fitur--sumber-data-dinamis)
 - [Tech Stack & Prasyarat](#tech-stack--prasyarat)
 - [Mulai Cepat](#mulai-cepat)
 - [Skrip & Pengujian](#skrip--pengujian)
 - [Variabel Environment](#variabel-environment)
 - [Keamanan & Operasional](#keamanan--operasional)
-- [Dokumentasi Teknis](#dokumentasi-teknis)
+- [Dokumentasi Teknis (`.docs/`)](#dokumentasi-teknis-docs)
 
-## Tujuan & Sumber Data
-Portal ini menyediakan satu pintu akses informasi publik tanpa menyimpan data konten utama di database internal. Konten diambil secara on-demand melalui `app/api/*` dari sistem sumber:
-- **OpenSID Pondokrejo:** arsip berita (`/internal_api/arsip`), 27 kategori statistik kependudukan, IDM, APBDes, PPID, pembangunan, peta, wilayah administratif, serta Lapak UMKM.
-- **SDGs:** Kemendesa (`sid.kemendesa.go.id`) dengan fallback otomatis ke OpenSID `/internal_api/sdgs` dan snapshot lokal.
-- **Layanan Terintegrasi Lain:** Perpustakaan (`pustaka.pondokrejo.id`), TTG (`ttg.pondokrejo.id`), Komunitas (`komunitas.pondokrejo.id`), Posyandu Sleman, serta sensor IoT ThingSpeak.
+## Fitur & Sumber Data Dinamis
+- **3-Layer Hybrid News, Pengumuman & Agenda Engine (`lib/wordpress.ts` & `lib/opensid.ts`):**
+  1. **Layer 1 (Live WordPress REST API):** Mengambil artikel terbaru dari `<WORDPRESS_API_URL>/wp-json/wp/v2/posts?_embed=1` dan menyimpannya ke store lokal.
+  2. **Layer 2 (Local WXR / Webhook Store):** Membaca & menggabungkan `data/wp-posts.json` serta mendukung sinkronisasi artikel instan melalui webhook `POST /api/wp-posts`.
+  3. **Layer 3 (OpenSID Multi-Page Dynamic Archive):** Mengambil seluruh halaman `/internal_api/arsip` dari OpenSID Pondokrejo, menyaring halaman profil statis (`tipe === "statis"`), mengekstrak gambar pertama `<img>` dari konten HTML bila thumbnail kosong, dan memperbarui halaman `/berita`, `/pengumuman`, `/kegiatan`, serta widget Beranda secara otomatis.
+- **OpenSID Pondokrejo:** 27 kategori statistik kependudukan, IDM, APBKal, PPID, pembangunan, peta wilayah, serta Lapak UMKM.
+- **SDGs & Cuaca Lokal:** Integrasi skor 18 tujuan SDGs serta prakiraan cuaca real-time Open-Meteo untuk koordinat Kalurahan Pondokrejo (`-7.6594, 110.3125`).
 
 ## Tech Stack & Prasyarat
 | Lapisan | Teknologi | Versi |
 |---|---|---|
-| Framework | Next.js (App Router, Turbopack) | `^16.4.6` |
+| Framework | Next.js (App Router, Turbopack, Dynamic IO) | `^16.4.6` |
 | UI Runtime | React & React DOM | `^19.3.1` |
 | Styling & Komponen | Tailwind CSS v4 + Radix UI + Lucide Icons | `^4` |
 | Auth & ORM (Opsional) | NextAuth v5 + Prisma Client (MySQL) | `^5.0.0-beta.32` / `^6.18.0` |
@@ -36,9 +38,8 @@ Portal ini menyediakan satu pintu akses informasi publik tanpa menyimpan data ko
    ```bash
    cp .env.example .env
    ```
-   Sesuaikan variabel di `.env` sesuai lingkungan lokal atau server target.
 
-2. **Instal dependensi:**
+2. **Instal dependensi & generate Prisma Client:**
    ```bash
    npm install
    npx prisma generate
@@ -48,7 +49,6 @@ Portal ini menyediakan satu pintu akses informasi publik tanpa menyimpan data ko
    ```bash
    npm run dev
    ```
-   Aplikasi berjalan di `http://localhost:5091`.
 
 4. **Build dan jalankan production:**
    ```bash
@@ -59,7 +59,7 @@ Portal ini menyediakan satu pintu akses informasi publik tanpa menyimpan data ko
 ## Skrip & Pengujian
 | Perintah | Fungsi |
 |---|---|
-| `npm run dev` | Menjalankan Next.js development server di port `5091` |
+| `npm run dev` | Menjalankan Next.js development server |
 | `npm run build` | Generate Prisma Client dan kompilasi build production |
 | `npm run start` | Menjalankan server production |
 | `npm run lint` | Memeriksa style dan aturan ESLint |
@@ -72,36 +72,33 @@ Portal ini menyediakan satu pintu akses informasi publik tanpa menyimpan data ko
 | Variabel | Wajib | Keterangan |
 |---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | Ya (Prod) | URL publik portal (metadata & CORS fallback) |
-| `PORT` | Opsional | Port aplikasi Node.js (default `5091`) |
-| `OPENSID_API_URL` | Opsional | Base URL API OpenSID |
+| `PORT` | Opsional | Port aplikasi Node.js (default `5091` / `5092`) |
+| `OPENSID_API_URL` | Opsional | Base URL API OpenSID Pondokrejo |
+| `WORDPRESS_API_URL` | Opsional | Base URL WordPress SlemanKab Pondokrejo |
+| `WP_WEBHOOK_SECRET` | Opsional | Token otorisasi webhook `POST /api/wp-posts` |
 | `SDGS_API_URL` | Opsional | Base URL API SDGs Kemendesa |
 | `CORS_ORIGIN` | Opsional | Origin CORS yang diizinkan untuk `/api/*` |
 | `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX` | Opsional | Konfigurasi rate limiting `/api/*` |
 | `AUTH_SECRET`, `DATABASE_URL` | Opsional | Diperlukan bila fitur `/login` internal diaktifkan |
 
-## Keterangan Data Pribadi
-Portal Pondokrejo tidak melakukan pengumpulan, perekaman, maupun penyimpanan data pribadi warga secara mandiri. Kewajiban pengelolaan data pribadi melekat pada masing-masing sistem sumber sesuai kewenangannya.
-
 ## Keamanan & Operasional
 - Security headers (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, dan `Strict-Transport-Security` khusus HTTPS) dikelola di `next.config.ts` dan `middleware.ts`.
-- CORS dinamis per-request melalui helper `getCorsHeaders()` tanpa hardcode domain tertentu.
+- CORS dinamis per-request melalui helper `getCorsHeaders()`.
 - Rate limiting in-memory dengan pruning otomatis diterapkan di `middleware.ts` untuk `/api/*`.
 - Sanitasi HTML diterapkan pada konten upstream (`lib/sanitize.ts`), serta proteksi sesi pada endpoint mutasi internal (`lib/auth-guard.ts`).
-- Catatan rilis & riwayat perbaikan pentest terdahulu: [RELEASE_NOTES.md](./RELEASE_NOTES.md) dan [AUDIT_FIX_LATEST.md](./AUDIT_FIX_LATEST.md).
 
-## Dokumentasi Teknis
+## Dokumentasi Teknis (`.docs/`)
 | Dokumen | Isi |
 |---|---|
 | [Arsitektur](.docs/architecture.md) | Aliran data dan pemisahan layer aplikasi |
 | [Spesifikasi API](.docs/api-spec.md) | Daftar endpoint, metode auth, dan sumber upstream |
-| [Skema Database](.docs/database.md) | Struktur model Prisma & penggunaan runtime |
-| [Peta Route](.docs/routes.md) | Halaman frontend, API routes, dan middleware |
+| [Skema Database](.docs/database.md) | Struktur model Prisma & store JSON hybrid |
+| [Peta Route](.docs/routes.md) | Halaman frontend, API routes, dan sistem |
 | [Graf Dependensi](.docs/dependency-graph.md) | File kritis, high-impact, dan leaf modules |
 | [Panduan Deploy](.docs/deployment.md) | Checklist production, matriks env, dan rollback |
 | [Design System](.docs/design-system.md) | Palet warna, tipografi, komponen, dan breakpoint |
-| [Tech Stack](.docs/tech-stack.md) | Inventaris dependensi `prod` vs `dev` dan status OSV CVE |
+| [Tech Stack](.docs/tech-stack.md) | Inventaris dependensi `prod` vs `dev` |
 | [Quality Review](.docs/quality_review.md) | Hasil audit lint, status endpoint, dan temuan teknis |
-| [Security Audit](.docs/security-audit.md) | Hasil audit keamanan OWASP, secret scan, dan remediations |
 | [Issue Tracker](.docs/issues.md) | Catatan issue dan status penyelesaian |
 
 <p align="center">

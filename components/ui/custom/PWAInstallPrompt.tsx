@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Download, Smartphone } from "lucide-react";
+import Image from "next/image";
+import { X, Download, Share, PlusSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 
 interface BeforeInstallPromptEvent extends Event {
     readonly platforms: string[];
@@ -14,66 +14,68 @@ interface BeforeInstallPromptEvent extends Event {
     prompt(): Promise<void>;
 }
 
+const DISMISS_STORAGE_KEY = "pwa-install-dismissed";
+
 export function PWAInstallPrompt() {
     const [showInstallPrompt, setShowInstallPrompt] = useState(false);
     const [isIOS, setIsIOS] = useState(false);
-    const [isStandalone, setIsStandalone] = useState(false);
     const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
     useEffect(() => {
-        // Check if already installed
-        const checkStandalone = () => {
-            setIsStandalone(
-                window.matchMedia("(display-mode: standalone)").matches ||
-                    (window.navigator as { standalone?: boolean }).standalone ||
-                    document.referrer.includes("android-app://")
-            );
-        };
+        const standalone =
+            window.matchMedia("(display-mode: standalone)").matches ||
+            Boolean((window.navigator as { standalone?: boolean }).standalone) ||
+            document.referrer.includes("android-app://");
 
-        // Check if iOS device
-        const checkIOS = () => {
-            setIsIOS(/iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as { MSStream?: unknown }).MSStream);
-        };
+        const dismissed = localStorage.getItem(DISMISS_STORAGE_KEY) === "true";
 
-        // Listen for beforeinstallprompt event (Android/Chrome)
+        if (standalone || dismissed) {
+            return;
+        }
+
+        const iosDevice =
+            /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as { MSStream?: unknown }).MSStream;
+
         const handleBeforeInstallPrompt = (e: Event) => {
             e.preventDefault();
+            if (localStorage.getItem(DISMISS_STORAGE_KEY) === "true") {
+                return;
+            }
             setDeferredPrompt(e as BeforeInstallPromptEvent);
+            setIsIOS(false);
             setShowInstallPrompt(true);
         };
 
-        // Listen for appinstalled event
         const handleAppInstalled = () => {
             setShowInstallPrompt(false);
             setDeferredPrompt(null);
         };
 
-        // Initial checks
-        checkStandalone();
-        checkIOS();
-
-        // Add event listeners
         window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
         window.addEventListener("appinstalled", handleAppInstalled);
 
-        // Show iOS install prompt after delay
-        if (isIOS && !isStandalone) {
-            const timer = setTimeout(() => {
-                setShowInstallPrompt(true);
-            }, 5000); // Show after 5 seconds
-            return () => clearTimeout(timer);
+        let iosTimer: ReturnType<typeof setTimeout> | undefined;
+        if (iosDevice) {
+            iosTimer = setTimeout(() => {
+                if (localStorage.getItem(DISMISS_STORAGE_KEY) !== "true") {
+                    setIsIOS(true);
+                    setShowInstallPrompt(true);
+                }
+            }, 5000);
         }
 
         return () => {
             window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
             window.removeEventListener("appinstalled", handleAppInstalled);
+            if (iosTimer) {
+                clearTimeout(iosTimer);
+            }
         };
-    }, [isIOS, isStandalone]);
+    }, []);
 
     const handleInstallClick = async () => {
         if (deferredPrompt && !isIOS) {
-            // Android/Chrome installation
-            deferredPrompt.prompt();
+            await deferredPrompt.prompt();
             const { outcome } = await deferredPrompt.userChoice;
 
             if (outcome === "accepted") {
@@ -81,87 +83,102 @@ export function PWAInstallPrompt() {
                 setShowInstallPrompt(false);
             }
         } else {
-            // For iOS, hide the prompt and let user install manually
             setShowInstallPrompt(false);
         }
     };
 
     const handleDismiss = () => {
         setShowInstallPrompt(false);
-        // Store dismissal in localStorage
-        localStorage.setItem("pwa-install-dismissed", "true");
+        localStorage.setItem(DISMISS_STORAGE_KEY, "true");
     };
-
-    // Don't show if already installed or previously dismissed
-    const [isDismissed, setIsDismissed] = useState(false);
-
-    useEffect(() => {
-        // Check if previously dismissed in localStorage
-        if (typeof window !== "undefined") {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
-            setIsDismissed(localStorage.getItem("pwa-install-dismissed") === "true");
-        }
-    }, []);
-
-    if (isStandalone || isDismissed) {
-        return null;
-    }
 
     if (!showInstallPrompt) {
         return null;
     }
 
     return (
-        <Card className="fixed bottom-4 left-4 right-4 md:left-auto md:right-4 md:w-96 z-50 shadow-lg animate-in slide-in-from-bottom duration-300">
-            <CardContent className="p-4">
-                <div className="flex items-start justify-between space-x-3">
-                    <div className="flex items-center space-x-3 flex-1">
-                        <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center flex-shrink-0">
-                            <Smartphone className="w-5 h-5 text-primary" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <h3 className="font-semibold text-sm text-foreground">Install Portal Pondokrejo</h3>
-                            <p className="text-xs text-muted-foreground mt-1">
+        <aside
+            role="region"
+            aria-label="Pasang aplikasi Portal Pondokrejo"
+            className="fixed bottom-20 left-4 right-4 z-50 md:bottom-6 md:left-auto md:right-6 md:w-[400px] animate-in fade-in slide-in-from-bottom-4 duration-300"
+        >
+            <div className="overflow-hidden rounded-xl bg-card/95 backdrop-blur-md text-card-foreground ring-1 ring-border/80 shadow-[0_16px_40px_-12px_rgba(10,70,97,0.24)]">
+                <div className="h-1 w-full bg-gradient-to-r from-accent via-primary to-secondary" aria-hidden="true" />
+
+                <div className="p-4">
+                    <div className="flex items-start gap-3.5">
+                        <Image
+                            src="/images/logo.png"
+                            alt="Logo Kalurahan Pondokrejo"
+                            width={44}
+                            height={44}
+                            className="h-11 w-11 shrink-0 object-contain"
+                            priority
+                        />
+
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                                <h3 className="text-sm font-semibold leading-snug text-foreground">
+                                    Pasang Portal Pondokrejo
+                                </h3>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    onClick={handleDismiss}
+                                    aria-label="Tutup notifikasi pasang aplikasi"
+                                    className="-mr-1.5 -mt-1.5 h-7 w-7 shrink-0 rounded-full text-muted-foreground hover:bg-input hover:text-foreground"
+                                >
+                                    <X className="size-4" />
+                                </Button>
+                            </div>
+
+                            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                                 {isIOS ? (
                                     <>
-                                        Pasang aplikasi di iPhone Anda: Tap{" "}
-                                        <span className="font-medium">
-                                            Share <span className="inline-block">⎋</span>
+                                        Ketuk{" "}
+                                        <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                                            Bagikan
+                                            <Share className="size-3.5 text-primary" aria-hidden="true" />
                                         </span>{" "}
-                                        lalu{" "}
-                                        <span className="font-medium">
-                                            Add to Home Screen <span className="inline-block">➕</span>
+                                        lalu pilih{" "}
+                                        <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                                            Tambah ke Layar Utama
+                                            <PlusSquare className="size-3.5 text-primary" aria-hidden="true" />
                                         </span>
+                                        .
                                     </>
                                 ) : (
-                                    "Install aplikasi untuk akses cepat dan notifikasi"
+                                    "Akses cepat layanan kalurahan dari layar utama."
                                 )}
                             </p>
+
+                            <div className="mt-3 flex items-center gap-2">
+                                {!isIOS && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={handleInstallClick}
+                                        className="h-8 rounded-lg bg-accent px-3.5 text-xs font-medium text-accent-foreground hover:bg-primary hover:text-primary-foreground"
+                                    >
+                                        <Download className="size-3.5" />
+                                        Pasang Aplikasi
+                                    </Button>
+                                )}
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={handleDismiss}
+                                    className="h-8 rounded-lg px-3 text-xs font-medium text-muted-foreground hover:bg-input hover:text-foreground"
+                                >
+                                    Nanti
+                                </Button>
+                            </div>
                         </div>
                     </div>
-
-                    <div className="flex items-center space-x-2">
-                        {!isIOS && (
-                            <Button size="sm" onClick={handleInstallClick} className="hidden md:flex">
-                                <Download className="w-3 h-3 mr-1" />
-                                Install
-                            </Button>
-                        )}
-                        <Button variant="ghost" size="icon" onClick={handleDismiss} className="h-8 w-8">
-                            <X className="w-4 h-4" />
-                        </Button>
-                    </div>
                 </div>
-
-                {!isIOS && (
-                    <div className="mt-3 pt-3 border-t border-border">
-                        <Button size="sm" onClick={handleInstallClick} className="w-full md:hidden">
-                            <Download className="w-3 h-3 mr-1" />
-                            Install Portal Pondokrejo
-                        </Button>
-                    </div>
-                )}
-            </CardContent>
-        </Card>
+            </div>
+        </aside>
     );
 }
