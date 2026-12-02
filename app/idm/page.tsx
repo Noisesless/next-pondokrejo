@@ -7,6 +7,7 @@ import { IDMDetailTable } from "@/components/ui/custom/IDMDetailTable";
 import { YearSelector } from "@/components/ui/custom/YearSelector";
 import { IDMDataNotAvailable } from "@/components/ui/custom/IDMDataNotAvailable";
 import { IDMDataLoading } from "@/components/ui/custom/IDMDataLoading";
+import { useCurrentYear } from "@/lib/use-current-year";
 
 interface IDMData {
     SUMMARIES: {
@@ -64,14 +65,7 @@ const fetchIDMData = async (year: string = "2024"): Promise<IDMData | null> => {
 };
 
 export default function IDMPage() {
-    const [data, setData] = React.useState<IDMData | null>(null);
-    const [loading, setLoading] = React.useState(true);
-    const [selectedYear, setSelectedYear] = React.useState<number>(2024);
-
-    // Calculate available years (2021 to current year)
-    // Using fixed current year to avoid Next.js prerender issues
-    // TODO: Update this value annually (e.g., change 2025 to 2026 in 2026)
-    const currentYear = 2025;
+    const currentYear = useCurrentYear();
     const availableYears = React.useMemo(() => {
         const years = [];
         for (let year = 2021; year <= currentYear; year++) {
@@ -80,28 +74,63 @@ export default function IDMPage() {
         return years;
     }, [currentYear]);
 
+    const [data, setData] = React.useState<IDMData | null>(null);
+    const [loading, setLoading] = React.useState(true);
+    const [selectedYear, setSelectedYear] = React.useState<number>(currentYear);
+    const [latestAvailableYear, setLatestAvailableYear] = React.useState<number>(2024);
+    const didAutoResolveRef = React.useRef(false);
+
     React.useEffect(() => {
+        let active = true;
         const loadData = async () => {
             setLoading(true);
             setData(null);
 
-            // Create a timeout promise that rejects after 30 seconds
             const timeoutPromise = new Promise((_, reject) => {
                 setTimeout(() => reject(new Error("Timeout: API took too long")), 30000);
             });
 
             try {
-                const result = await Promise.race([fetchIDMData(selectedYear.toString()), timeoutPromise]);
-                setData(result as IDMData);
+                const result = (await Promise.race([
+                    fetchIDMData(selectedYear.toString()),
+                    timeoutPromise,
+                ])) as IDMData | null;
+
+                if (!active) return;
+
+                if (result) {
+                    setData(result);
+                    setLatestAvailableYear((prev) => Math.max(prev, selectedYear));
+                    didAutoResolveRef.current = true;
+                } else if (!didAutoResolveRef.current) {
+                    // On initial mount, auto-fallback from current year down to latest available year (e.g. 2024)
+                    didAutoResolveRef.current = true;
+                    for (let y = selectedYear - 1; y >= 2021; y--) {
+                        const fallbackResult = await fetchIDMData(y.toString());
+                        if (!active) return;
+                        if (fallbackResult) {
+                            setLatestAvailableYear(y);
+                            setSelectedYear(y);
+                            setData(fallbackResult);
+                            return;
+                        }
+                    }
+                    setData(null);
+                } else {
+                    setData(null);
+                }
             } catch (error) {
                 console.error("Failed to load IDM data:", error);
-                setData(null);
+                if (active) setData(null);
             } finally {
-                setLoading(false);
+                if (active) setLoading(false);
             }
         };
 
-        loadData();
+        void loadData();
+        return () => {
+            active = false;
+        };
     }, [selectedYear]);
 
     if (loading) {
@@ -176,6 +205,8 @@ export default function IDMPage() {
                     {/* Data Not Available State */}
                     <IDMDataNotAvailable
                         year={selectedYear}
+                        latestAvailableYear={latestAvailableYear}
+                        onSelectLatest={setSelectedYear}
                         onRetry={() => {
                             const loadData = async () => {
                                 try {
@@ -189,7 +220,7 @@ export default function IDMPage() {
                                     setLoading(false);
                                 }
                             };
-                            loadData();
+                            void loadData();
                         }}
                     />
                 </div>

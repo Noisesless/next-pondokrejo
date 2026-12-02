@@ -60,14 +60,14 @@ function getServerSideData() {
                 icon: "FileText",
                 label: getServerTranslation("quickLinks.suratOnline"),
                 description: getServerTranslation("quickLinks.suratOnlineDesk"),
-                href: "#",
+                href: "https://pondokrejo.sleman-desa.id/layanan-mandiri",
                 color: "bg-[#3a4d74]",
             },
             {
                 icon: "FileChartPie",
                 label: getServerTranslation("quickLinks.laporanOnline"),
                 description: getServerTranslation("quickLinks.laporanOnlineDesk"),
-                href: "#",
+                href: "https://pondokrejo.sleman-desa.id/index.php/pengaduan",
                 color: "bg-[#283755]",
             },
             {

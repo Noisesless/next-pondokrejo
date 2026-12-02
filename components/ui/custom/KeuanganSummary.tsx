@@ -72,30 +72,56 @@ const formatPercentage = (value: number | null | undefined): string => {
 export function KeuanganSummary() {
     const [data, setData] = React.useState<KeuanganData | null>(null);
     const [loading, setLoading] = React.useState(true);
-    const currentYear = 2025;
+    const [activeYear, setActiveYear] = React.useState<number>(2026);
 
     React.useEffect(() => {
+        let mounted = true;
         const loadData = async () => {
             setLoading(true);
             setData(null);
 
-            // Create a timeout promise that rejects after 30 seconds
+            const calendarYear = new Date().getFullYear();
             const timeoutPromise = new Promise((_, reject) => {
                 setTimeout(() => reject(new Error("Timeout: API took too long")), 30000);
             });
 
             try {
-                const result = await Promise.race([fetchKeuanganData(currentYear.toString()), timeoutPromise]);
-                setData(result as KeuanganData);
+                let result = (await Promise.race([
+                    fetchKeuanganData(calendarYear.toString()),
+                    timeoutPromise,
+                ])) as KeuanganData | null;
+                let resolvedYear = calendarYear;
+
+                const hasData = Boolean(
+                    result?.data?.[0]?.attributes?.pelaksanaan &&
+                        Object.keys(result.data[0].attributes.pelaksanaan).length > 0
+                );
+
+                if (!hasData) {
+                    const prevYear = calendarYear - 1;
+                    const fallbackResult = await fetchKeuanganData(prevYear.toString());
+                    if (fallbackResult?.data?.[0]?.attributes?.pelaksanaan) {
+                        result = fallbackResult;
+                        resolvedYear = prevYear;
+                    }
+                }
+
+                if (mounted) {
+                    setData(result);
+                    setActiveYear(resolvedYear);
+                }
             } catch (error) {
                 console.error("Failed to load keuangan data:", error);
-                setData(null);
+                if (mounted) setData(null);
             } finally {
-                setLoading(false);
+                if (mounted) setLoading(false);
             }
         };
 
-        loadData();
+        void loadData();
+        return () => {
+            mounted = false;
+        };
     }, []);
 
     // Get summary data
@@ -191,7 +217,7 @@ export function KeuanganSummary() {
                     {/* View More Button */}
                     <CustomButton variant="default" size="sm" className="w-full mt-3" asChild>
                         <Link href="/keuangan" className="flex items-center justify-center gap-2 text-white">
-                            Laporan Selengkapnya
+                            Laporan APBKal {activeYear} Selengkapnya
                             <ChevronRight className="h-4 w-4" />
                         </Link>
                     </CustomButton>
@@ -201,7 +227,7 @@ export function KeuanganSummary() {
                     <CardContent className="pt-6">
                         <div className="text-center text-muted-foreground">
                             <p className="font-semibold mb-2">Data tidak tersedia</p>
-                            <p className="text-sm">Tidak dapat memuat data keuangan untuk tahun {currentYear}</p>
+                            <p className="text-sm">Tidak dapat memuat data keuangan untuk tahun {activeYear}</p>
                         </div>
                     </CardContent>
                 </Card>

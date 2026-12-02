@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, connection } from "next/server";
 import {
     opensidApi,
     externalApi,
@@ -30,9 +30,10 @@ export function extractQueryParams(request: NextRequest) {
  * OpenSID statistik API helper
  */
 export async function fetchOpenSIDStatistik(endpoint: string, config?: { cacheTags?: string[]; fallbackData?: unknown }) {
+    await connection();
     const response = await opensidApi.get(endpoint, {
         cache: {
-            revalidate: 3600,
+            revalidate: 60,
             tags: config?.cacheTags,
         },
     });
@@ -150,11 +151,12 @@ function normalizeSdgsSummary(raw: unknown, source: string): SDGSSummaryPayload 
  * SDGS API helper with Kemendesa -> OpenSID -> snapshot fallback so production never renders empty scores.
  */
 export async function fetchSDGSData(locationCode = "3404140004") {
+    await connection();
     const kemendesaRes = await sdgsApi.get(`/sdgs/searching/score-sdgs?location_code=${locationCode}`, {
         timeout: 6000,
         retries: 1,
         cache: {
-            revalidate: 3600,
+            revalidate: 300,
             tags: ["sdgs-data"],
         },
     });
@@ -171,7 +173,7 @@ export async function fetchSDGSData(locationCode = "3404140004") {
             timeout: 8000,
             retries: 1,
             cache: {
-                revalidate: 3600,
+                revalidate: 300,
                 tags: ["sdgs-data-opensid"],
             },
         });
@@ -201,6 +203,7 @@ export async function fetchSDGSData(locationCode = "3404140004") {
  * SDGS detail API helper with goal and location code
  */
 export async function fetchSDGSDetail(goalId: string, locationCode = "3404140004") {
+    await connection();
     return sdgsApi.get(`/sdgs/searching/score-sdgs-detail?goal=${goalId}&location_code=${locationCode}`, {
         cache: {
             revalidate: 60 * 60 * 24 * 30, // 30 days
@@ -212,10 +215,11 @@ export async function fetchSDGSDetail(goalId: string, locationCode = "3404140004
 /**
  * IDM API helper with year parameter
  */
-export async function fetchIDMData(year = "2024") {
+export async function fetchIDMData(year = "2026") {
+    await connection();
     return opensidApi.get(`/internal_api/idm/${year}`, {
         cache: {
-            revalidate: 60 * 60 * 24 * 30, // 30 days
+            revalidate: 300,
             tags: ["idm-data"],
         },
     });
@@ -225,9 +229,10 @@ export async function fetchIDMData(year = "2024") {
  * Holidays API helper
  */
 export async function fetchHolidays(limit = 100) {
+    await connection();
     const response = await externalApi.get("https://cdn.silirdev.com/widgets/events.json", {
         cache: {
-            revalidate: 60 * 60 * 24 * 30, // 30 days
+            revalidate: 300,
             tags: ["opensid-data-hari-libur"],
         },
     });
@@ -271,9 +276,10 @@ export async function fetchLocalAPI(endpoint: string, config?: { cacheTags?: str
  * OpenSID APBDES (keuangan) API helper
  */
 export async function fetchOpenSIDKeuangan(tahun: string) {
+    await connection();
     return opensidApi.get(`/internal_api/apbdes?tahun=${tahun}`, {
         cache: {
-            revalidate: 3600,
+            revalidate: 60,
             tags: ["opensid-data-keuangan"],
         },
     });
@@ -283,9 +289,10 @@ export async function fetchOpenSIDKeuangan(tahun: string) {
  * OpenSID government API helper
  */
 export async function fetchOpenSIDPemerintah() {
+    await connection();
     return opensidApi.get("/internal_api/pemerintah", {
         cache: {
-            revalidate: 3600,
+            revalidate: 60,
             tags: ["opensid-data-pemerintah"],
         },
     });
@@ -295,9 +302,10 @@ export async function fetchOpenSIDPemerintah() {
  * OpenSID pembangunan API helper
  */
 export async function fetchOpenSIDPembangunan() {
+    await connection();
     return opensidApi.get("/internal_api/pembangunan", {
         cache: {
-            revalidate: 3600,
+            revalidate: 60,
             tags: ["opensid-data-pembangunan"],
         },
     });
@@ -307,9 +315,10 @@ export async function fetchOpenSIDPembangunan() {
  * OpenSID peta API helper
  */
 export async function fetchOpenSIDPeta() {
+    await connection();
     return opensidApi.get("/internal_api/peta", {
         cache: {
-            revalidate: 3600,
+            revalidate: 60,
             tags: ["opensid-data-peta"],
         },
     });
@@ -319,9 +328,10 @@ export async function fetchOpenSIDPeta() {
  * OpenSID PPID API helper
  */
 export async function fetchOpenSIDPPID() {
+    await connection();
     return opensidApi.get("/internal_api/informasi-publik", {
         cache: {
-            revalidate: 3600,
+            revalidate: 60,
             tags: ["opensid-data-ppid"],
         },
     });
@@ -331,9 +341,10 @@ export async function fetchOpenSIDPPID() {
  * OpenSID wilayah API helper
  */
 export async function fetchOpenSIDWilayah() {
+    await connection();
     return opensidApi.get("/internal_api/wilayah/administratif", {
         cache: {
-            revalidate: 3600,
+            revalidate: 60,
             tags: ["opensid-data-wilayah"],
         },
     });
@@ -341,7 +352,7 @@ export async function fetchOpenSIDWilayah() {
 
 
 /**
- * Standard API route handler with CORS support
+ * Standard API route handler with CORS support and runtime dynamic execution under cacheComponents
  */
 export function createApiRouteHandler(
     handler: (request: NextRequest, context?: unknown) => Promise<NextResponse>,
@@ -351,8 +362,9 @@ export function createApiRouteHandler(
 
     const wrapMethod =
         () =>
-        async (request: NextRequest, context: unknown) =>
-            withErrorHandling(async () => {
+        async (request: NextRequest, context: unknown) => {
+            await connection();
+            return withErrorHandling(async () => {
                 const response = await handler(request, context);
                 if (enableCORS) {
                     try {
@@ -364,6 +376,7 @@ export function createApiRouteHandler(
                 }
                 return response;
             });
+        };
 
     return {
         GET: wrapMethod(),

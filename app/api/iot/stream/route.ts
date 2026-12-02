@@ -1,9 +1,12 @@
+import { NextRequest, connection } from "next/server";
 import { fetchAllIoTData } from "@/lib/thingspeak";
 import { CORS_HEADERS } from "@/lib/api-service";
 
 const activeConnections: Set<ReadableStreamDefaultController> = new Set();
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+    void request.url;
+    await connection();
     const encoder = new TextEncoder();
 
     // Create a ReadableStream for Server-Sent Events

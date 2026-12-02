@@ -3,7 +3,7 @@ import { fetchOpenSIDKeuangan, createApiRouteHandler } from "@/lib/api-helpers";
 
 export const { GET, OPTIONS } = createApiRouteHandler(async (request: Request) => {
     const { searchParams } = new URL(request.url);
-    const tahun = searchParams.get("tahun") || "2025";
+    const tahun = searchParams.get("tahun") || String(new Date().getFullYear());
 
     if (!/^\d{4}$/.test(tahun)) {
         return NextResponse.json({ error: "Parameter tahun tidak valid. Gunakan format: YYYY" }, { status: 400 });

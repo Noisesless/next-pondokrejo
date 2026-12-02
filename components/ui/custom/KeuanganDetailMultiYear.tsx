@@ -13,9 +13,10 @@ import {
     Legend,
     ResponsiveContainer,
 } from "recharts";
-import { TrendingUp, TrendingDown } from "lucide-react";
+import { TrendingUp, TrendingDown, Lightbulb } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCurrentYear } from "@/lib/use-current-year";
 
 interface KeuanganItem {
     anggaran: string | null;
@@ -87,7 +88,7 @@ export function KeuanganDetailMultiYear() {
     }>({});
     const [loading, setLoading] = React.useState(true);
 
-    const currentYear = 2025;
+    const currentYear = useCurrentYear();
     const years = React.useMemo(() => {
         const yearList = [];
         for (let year = 2021; year <= currentYear; year++) {
@@ -455,7 +456,10 @@ export function KeuanganDetailMultiYear() {
             {/* Analysis Summary */}
             <Card className="bg-gradient-to-br from-purple-50 to-indigo-50 border-purple-200">
                 <CardHeader>
-                    <CardTitle className="text-purple-900">💡 Analisis Mendalam</CardTitle>
+                    <CardTitle className="text-purple-900 flex items-center gap-2">
+                        <Lightbulb className="h-5 w-5 text-purple-700" />
+                        Analisis Mendalam
+                    </CardTitle>
                 </CardHeader>
                 <CardContent>
                     <div className="space-y-3 text-sm">

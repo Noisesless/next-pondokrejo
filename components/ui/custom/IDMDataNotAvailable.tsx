@@ -9,10 +9,18 @@ import { cn } from "@/lib/utils";
 interface IDMDataNotAvailableProps {
     year: number;
     onRetry?: () => void;
+    latestAvailableYear?: number;
+    onSelectLatest?: (year: number) => void;
     className?: string;
 }
 
-export function IDMDataNotAvailable({ year, onRetry, className }: IDMDataNotAvailableProps) {
+export function IDMDataNotAvailable({
+    year,
+    onRetry,
+    latestAvailableYear,
+    onSelectLatest,
+    className,
+}: IDMDataNotAvailableProps) {
     return (
         <div className={cn("flex items-center justify-center py-12", className)}>
             <Card className="max-w-lg w-full border-2 border-dashed border-gray-200">
@@ -126,12 +134,28 @@ export function IDMDataNotAvailable({ year, onRetry, className }: IDMDataNotAvai
                     </p>
 
                     {/* Action buttons */}
-                    {onRetry && (
-                        <div className="flex gap-3">
-                            <Button onClick={onRetry} variant="default" size="sm" className="flex items-center gap-2">
-                                <RefreshCw className="h-4 w-4" />
-                                Coba Lagi
-                            </Button>
+                    {(onRetry || (latestAvailableYear && onSelectLatest && latestAvailableYear !== year)) && (
+                        <div className="flex flex-wrap items-center justify-center gap-3">
+                            {latestAvailableYear && onSelectLatest && latestAvailableYear !== year && (
+                                <Button
+                                    onClick={() => onSelectLatest(latestAvailableYear)}
+                                    variant="default"
+                                    size="sm"
+                                >
+                                    Lihat Data {latestAvailableYear}
+                                </Button>
+                            )}
+                            {onRetry && (
+                                <Button
+                                    onClick={onRetry}
+                                    variant="outline"
+                                    size="sm"
+                                    className="flex items-center gap-2"
+                                >
+                                    <RefreshCw className="h-4 w-4" />
+                                    Coba Lagi
+                                </Button>
+                            )}
                         </div>
                     )}
                 </CardContent>

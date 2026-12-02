@@ -6,6 +6,7 @@ import { TrendingUp, TrendingDown, PieChart, ChevronRight } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { YearSelector } from "@/components/ui/custom/YearSelector";
+import { useCurrentYear } from "@/lib/use-current-year";
 
 interface KeuanganItem {
     anggaran: string | null;
@@ -69,12 +70,12 @@ const formatPercentage = (value: number | null | undefined): string => {
 };
 
 export function KeuanganPreview() {
-    const [tahun, setTahun] = React.useState<number>(2025);
+    const currentYear = useCurrentYear();
+    const [tahun, setTahun] = React.useState<number>(currentYear);
     const [data, setData] = React.useState<KeuanganData | null>(null);
     const [loading, setLoading] = React.useState(true);
 
-    // Calculate available years (2021 to current year)
-    const currentYear = 2025;
+    // Calculate available years dynamically (2021 to current calendar year)
     const availableYears = React.useMemo(() => {
         const years = [];
         for (let year = 2021; year <= currentYear; year++) {

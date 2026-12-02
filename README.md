@@ -4,7 +4,7 @@
 
 # Portal Resmi Kalurahan Pondokrejo
 
-Portal web resmi **Kalurahan Pondokrejo, Kapanewon Tempel, Kabupaten Sleman, D.I. Yogyakarta** yang berfungsi sebagai lapisan presentasi dan API aggregator untuk menyajikan berita & pengumuman publik secara dinamis, statistik kependudukan real-time, transparansi anggaran APBKal, Indeks Desa Mandiri (IDM), SDGs, serta layanan digital kalurahan.
+Portal web resmi **Kalurahan Pondokrejo, Kapanewon Tempel, Kabupaten Sleman, D.I. Yogyakarta** yang berfungsi sebagai lapisan presentasi dan API aggregator untuk menyajikan berita, pengumuman, notifikasi publik, direktori pamong & profil kalurahan, statistik kependudukan real-time, transparansi anggaran APBKal, Indeks Desa Mandiri (IDM), SDGs, serta pemantauan IoT.
 
 ## Daftar Isi
 - [Fitur & Sumber Data Dinamis](#fitur--sumber-data-dinamis)
@@ -16,17 +16,17 @@ Portal web resmi **Kalurahan Pondokrejo, Kapanewon Tempel, Kabupaten Sleman, D.I
 - [Dokumentasi Teknis (`.docs/`)](#dokumentasi-teknis-docs)
 
 ## Fitur & Sumber Data Dinamis
-- **3-Layer Hybrid News, Pengumuman & Agenda Engine (`lib/wordpress.ts` & `lib/opensid.ts`):**
+- **3-Layer Hybrid News, Pengumuman, Agenda & Notifikasi (`lib/wordpress.ts`, `lib/opensid.ts`, `/api/notifikasi`):**
   1. **Layer 1 (Live WordPress REST API):** Mengambil artikel terbaru dari `<WORDPRESS_API_URL>/wp-json/wp/v2/posts?_embed=1` dan menyimpannya ke store lokal.
   2. **Layer 2 (Local WXR / Webhook Store):** Membaca & menggabungkan `data/wp-posts.json` serta mendukung sinkronisasi artikel instan melalui webhook `POST /api/wp-posts`.
-  3. **Layer 3 (OpenSID Multi-Page Dynamic Archive):** Mengambil seluruh halaman `/internal_api/arsip` dari OpenSID Pondokrejo, menyaring halaman profil statis (`tipe === "statis"`), mengekstrak gambar pertama `<img>` dari konten HTML bila thumbnail kosong, dan memperbarui halaman `/berita`, `/pengumuman`, `/kegiatan`, serta widget Beranda secara otomatis.
-- **OpenSID Pondokrejo:** 27 kategori statistik kependudukan, IDM, APBKal, PPID, pembangunan, peta wilayah, serta Lapak UMKM.
-- **SDGs & Cuaca Lokal:** Integrasi skor 18 tujuan SDGs serta prakiraan cuaca real-time Open-Meteo untuk koordinat Kalurahan Pondokrejo (`-7.6594, 110.3125`).
+  3. **Layer 3 (OpenSID Multi-Page Dynamic Archive):** Mengambil seluruh halaman `/internal_api/arsip` dari OpenSID Pondokrejo, menyaring halaman profil statis (`tipe === "statis"`), mengekstrak gambar pertama `<img>` dari konten HTML bila thumbnail kosong, serta memperbarui `/berita`, `/pengumuman`, `/kegiatan`, `/informasi`, `/notifikasi`, dan dropdown notifikasi Header secara otomatis.
+- **Pemerintahan, Keuangan & Kependudukan OpenSID:** Direktori perangkat (`/pemerintahan`, `/profil/struktur`), Visi Misi (`/profil/visi-misi`), APBKal dinamis hingga tahun anggaran berjalan (`2026` di `/keuangan`), IDM (`2021–2026` di `/idm`), 27 kategori statistik kependudukan, PPID, pembangunan, peta wilayah, serta Lapak UMKM (`/lapak-digital` & `/bumdes`).
+- **SDGs, IoT & Cuaca Lokal:** Integrasi skor 18 tujuan SDGs, telemetri IoT ThingSpeak (`/iot`), serta prakiraan cuaca real-time Open-Meteo untuk koordinat Kalurahan Pondokrejo (`-7.6594, 110.3125`).
 
 ## Tech Stack & Prasyarat
 | Lapisan | Teknologi | Versi |
 |---|---|---|
-| Framework | Next.js (App Router, Turbopack, Dynamic IO) | `^16.4.6` |
+| Framework | Next.js (App Router, Turbopack, Cache Components + `connection()`) | `^16.4.6` |
 | UI Runtime | React & React DOM | `^19.3.1` |
 | Styling & Komponen | Tailwind CSS v4 + Radix UI + Lucide Icons | `^4` |
 | Auth & ORM (Opsional) | NextAuth v5 + Prisma Client (MySQL) | `^5.0.0-beta.32` / `^6.18.0` |
@@ -60,7 +60,7 @@ Portal web resmi **Kalurahan Pondokrejo, Kapanewon Tempel, Kabupaten Sleman, D.I
 | Perintah | Fungsi |
 |---|---|
 | `npm run dev` | Menjalankan Next.js development server |
-| `npm run build` | Generate Prisma Client dan kompilasi build production |
+| `npm run build` | Generate Prisma Client dan kompilasi build production (`117` halaman, `61` API dinamis) |
 | `npm run start` | Menjalankan server production |
 | `npm run lint` | Memeriksa style dan aturan ESLint |
 | `npm run db-push` | Sinkronisasi skema Prisma ke MySQL |
@@ -91,14 +91,14 @@ Portal web resmi **Kalurahan Pondokrejo, Kapanewon Tempel, Kabupaten Sleman, D.I
 | Dokumen | Isi |
 |---|---|
 | [Arsitektur](.docs/architecture.md) | Aliran data dan pemisahan layer aplikasi |
-| [Spesifikasi API](.docs/api-spec.md) | Daftar endpoint, metode auth, dan sumber upstream |
+| [Spesifikasi API](.docs/api-spec.md) | Daftar 61 endpoint dinamis, metode auth, dan sumber upstream |
 | [Skema Database](.docs/database.md) | Struktur model Prisma & store JSON hybrid |
 | [Peta Route](.docs/routes.md) | Halaman frontend, API routes, dan sistem |
 | [Graf Dependensi](.docs/dependency-graph.md) | File kritis, high-impact, dan leaf modules |
 | [Panduan Deploy](.docs/deployment.md) | Checklist production, matriks env, dan rollback |
 | [Design System](.docs/design-system.md) | Palet warna, tipografi, komponen, dan breakpoint |
 | [Tech Stack](.docs/tech-stack.md) | Inventaris dependensi `prod` vs `dev` |
-| [Quality Review](.docs/quality_review.md) | Hasil audit lint, status endpoint, dan temuan teknis |
+| [Quality Review](.docs/quality_review.md) | Hasil audit lint, `next build`, dan status endpoint |
 | [Issue Tracker](.docs/issues.md) | Catatan issue dan status penyelesaian |
 
 <p align="center">

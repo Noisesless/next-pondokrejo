@@ -136,10 +136,13 @@ export function IDMDisplay({ className, year = "2024" }: IDMDisplayProps) {
         );
     }
 
-    // Calculate category scores
-    const iksScore = parseFloat(data.ROW.find((item) => item.INDIKATOR === "IKS 2024")?.SKOR as string) || 0;
-    const ikeScore = parseFloat(data.ROW.find((item) => item.INDIKATOR === "IKE 2024")?.SKOR as string) || 0;
-    const iklScore = parseFloat(data.ROW.find((item) => item.INDIKATOR === "IKL 2024")?.SKOR as string) || 0;
+    // Calculate category scores dynamically across any year (IKS YYYY, IKE YYYY, IKL YYYY)
+    const iksRow = data.ROW.find((item) => item.INDIKATOR?.toUpperCase().startsWith("IKS "));
+    const ikeRow = data.ROW.find((item) => item.INDIKATOR?.toUpperCase().startsWith("IKE "));
+    const iklRow = data.ROW.find((item) => item.INDIKATOR?.toUpperCase().startsWith("IKL "));
+    const iksScore = parseFloat(String(iksRow?.SKOR ?? 0)) || 0;
+    const ikeScore = parseFloat(String(ikeRow?.SKOR ?? 0)) || 0;
+    const iklScore = parseFloat(String(iklRow?.SKOR ?? 0)) || 0;
 
     const categoryData = [
         { name: "IKS", value: iksScore * 100, fullMark: 100 },

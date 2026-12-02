@@ -38,6 +38,7 @@ import { YearSelector } from "@/components/ui/custom/YearSelector";
 import { DecorativeSeparator } from "@/components/ui/custom/DecorativeSeparator";
 import { useExternalNews } from "@/hooks/useExternalNews";
 import { useHolidays } from "@/hooks/useHolidays";
+import { useCurrentYear } from "@/lib/use-current-year";
 import { useTranslation } from "@/lib/useTranslation";
 import { useWeatherAnimation } from "@/hooks/useWeatherAnimation";
 import { WeatherAnimation } from "@/components/ui/custom/WeatherAnimation";
@@ -196,10 +197,8 @@ export function HomePageClient({ serverData }: { serverData: ServerData }) {
     const activePengumuman = livePengumuman.length > 0 ? livePengumuman : serverData.pengumuman;
     const activeEvents = liveEvents.length > 0 ? liveEvents : serverData.events;
 
-    // Calculate available years (2021 to current year)
-    // Using fixed current year to avoid Next.js prerender issues
-    // TODO: Update this value annually (e.g., change 2025 to 2026 in 2026)
-    const currentYear = 2025;
+    // Calculate available years dynamically (2021 to current calendar year)
+    const currentYear = useCurrentYear();
     const availableYears = React.useMemo(() => {
         const years = [];
         for (let year = 2021; year <= currentYear; year++) {

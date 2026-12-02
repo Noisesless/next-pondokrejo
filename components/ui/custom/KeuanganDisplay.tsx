@@ -6,6 +6,7 @@ import { DollarSign, TrendingUp, TrendingDown, PieChart } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { YearSelector } from "@/components/ui/custom/YearSelector";
+import { useCurrentYear } from "@/lib/use-current-year";
 
 interface KeuanganItem {
     anggaran: string | null;
@@ -88,12 +89,12 @@ const formatPercentage = (value: number | null | undefined): string => {
 };
 
 export function KeuanganDisplay({ className }: KeuanganDisplayProps) {
-    const [tahun, setTahun] = React.useState<number>(2025);
+    const currentYear = useCurrentYear();
+    const [tahun, setTahun] = React.useState<number>(currentYear);
     const [data, setData] = React.useState<KeuanganData | null>(null);
     const [loading, setLoading] = React.useState(true);
 
-    // Calculate available years (2021 to current year)
-    const currentYear = 2025;
+    // Calculate available years dynamically (2021 to current calendar year)
     const availableYears = React.useMemo(() => {
         const years = [];
         for (let year = 2021; year <= currentYear; year++) {
@@ -126,9 +127,45 @@ export function KeuanganDisplay({ className }: KeuanganDisplayProps) {
         loadData();
     }, [tahun]);
 
+    if (loading) {
+        return (
+            <div className={cn("w-full space-y-4", className)}>
+                <div className="flex items-center justify-center">
+                    <YearSelector
+                        years={availableYears}
+                        selectedYear={tahun}
+                        onYearChange={setTahun}
+                        className="max-w-4xl"
+                    />
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    {[1, 2, 3].map((i) => (
+                        <Card key={i}>
+                            <CardContent className="pt-6">
+                                <div className="animate-pulse space-y-4">
+                                    <div className="h-4 bg-muted rounded w-1/2" />
+                                    <div className="h-8 bg-muted rounded w-3/4" />
+                                    <div className="h-4 bg-muted rounded w-2/3" />
+                                </div>
+                            </CardContent>
+                        </Card>
+                    ))}
+                </div>
+            </div>
+        );
+    }
+
     if (!data || !data.data || data.data.length === 0) {
         return (
             <div className={cn("w-full space-y-4", className)}>
+                <div className="flex items-center justify-center">
+                    <YearSelector
+                        years={availableYears}
+                        selectedYear={tahun}
+                        onYearChange={setTahun}
+                        className="max-w-4xl"
+                    />
+                </div>
                 <Card>
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">

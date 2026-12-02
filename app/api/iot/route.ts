@@ -1,7 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse, connection } from "next/server";
 import { fetchAllIoTData } from "@/lib/thingspeak";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+    void request.url;
+    await connection();
     try {
         const { devices, summary } = await fetchAllIoTData();
 

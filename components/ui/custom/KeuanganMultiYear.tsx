@@ -16,6 +16,7 @@ import {
 import { TrendingUp, PieChart as PieChartIcon, BarChart3, Calendar } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCurrentYear } from "@/lib/use-current-year";
 
 interface KeuanganItem {
     anggaran: string | null;
@@ -105,7 +106,7 @@ export function KeuanganMultiYear() {
     const [loading, setLoading] = React.useState(true);
     const [selectedYear, setSelectedYear] = React.useState<number | null>(null);
 
-    const currentYear = 2025;
+    const currentYear = useCurrentYear();
     const years = React.useMemo(() => {
         const yearList = [];
         for (let year = 2021; year <= currentYear; year++) {
@@ -386,14 +387,17 @@ export function KeuanganMultiYear() {
             {/* Key Insights */}
             <Card className="bg-gradient-to-br from-blue-50 to-indigo-50 border-blue-200">
                 <CardHeader>
-                    <CardTitle className="text-blue-900">📊 Analisis & Insights</CardTitle>
+                    <CardTitle className="text-blue-900 flex items-center gap-2">
+                        <BarChart3 className="h-5 w-5 text-blue-700" />
+                        Analisis & Insights
+                    </CardTitle>
                 </CardHeader>
                 <CardContent>
                     <div className="space-y-3 text-sm">
                         <div className="flex items-start gap-2">
                             <div className="w-2 h-2 rounded-full bg-blue-600 mt-2 flex-shrink-0" />
                             <p>
-                                <strong>Analisis 5 Tahun:</strong> Data menunjukkan perkembangan keuangan Kalurahan dari
+                                <strong>Analisis Multi-Tahun:</strong> Data menunjukkan perkembangan keuangan Kalurahan dari
                                 tahun 2021 hingga {currentYear}, memberikan gambaran lengkap tentang tren pendapatan,
                                 belanja, dan surplus/defisit.
                             </p>

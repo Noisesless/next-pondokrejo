@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
     Search,
     Bell,
@@ -38,12 +39,27 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTranslation } from "@/lib/useTranslation";
 import { Logo, LogoVariant } from "@/components/ui/custom/Logo";
+import { useSeenNotifications } from "@/lib/notification-storage";
+
+interface HeaderNotification {
+    id: string;
+    title: string;
+    description: string;
+    badge: string;
+    variant: "destructive" | "secondary" | "outline" | "default";
+    category: "Pengumuman" | "Keuangan" | "Agenda" | "Berita";
+    href: string;
+    publishedAt: string;
+}
 
 export function Header() {
     const { t } = useTranslation();
+    const router = useRouter();
     const [searchQuery, setSearchQuery] = useState("");
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [isScrolled, setIsScrolled] = useState(false);
+    const [notifications, setNotifications] = useState<HeaderNotification[]>([]);
+    const [seenIds, markAsSeen] = useSeenNotifications();
 
     const mainNavItems = [
         { href: "/", label: t("navigation.beranda"), icon: Home },
@@ -161,11 +177,45 @@ export function Header() {
 
     const handleSearch = (e: React.FormEvent) => {
         e.preventDefault();
-        if (searchQuery.trim()) {
-            // Implement search functionality
-            // TODO: Implement actual search functionality
+        const trimmed = searchQuery.trim();
+        if (trimmed) {
+            setIsSearchOpen(false);
+            router.push(`/berita?search=${encodeURIComponent(trimmed)}`);
         }
     };
+
+    useEffect(() => {
+        let active = true;
+        const loadNotifications = () => {
+            fetch(`/api/notifikasi?limit=5&_t=${Date.now()}`, { cache: "no-store" })
+                .then((res) => (res.ok ? res.json() : null))
+                .then((json) => {
+                    if (active && Array.isArray(json?.data)) {
+                        setNotifications(json.data);
+                    }
+                })
+                .catch(() => {
+                    // Keep existing notifications if offline
+                });
+        };
+
+        loadNotifications();
+        const onVisible = () => {
+            if (document.visibilityState === "visible") {
+                loadNotifications();
+            }
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            active = false;
+            document.removeEventListener("visibilitychange", onVisible);
+        };
+    }, []);
+
+    const unreadCount = useMemo(
+        () => notifications.filter((n) => !seenIds.includes(n.id)).length,
+        [notifications, seenIds]
+    );
 
     useEffect(() => {
         const handleScroll = () => {
@@ -242,30 +292,54 @@ export function Header() {
                                     <Button
                                         variant="ghost"
                                         size="icon"
+                                        aria-label="Notifikasi terbaru"
                                         className="relative text-white hover:text-white! hover:bg-[#2a77a7]! cursor-pointer"
                                     >
                                         <Bell className="h-5 w-5" />
-                                        <Badge className="absolute -top-1 -right-1 w-5 h-5 bg-[#f87171] text-white text-xs rounded-full p-0 flex items-center justify-center">
-                                            3
-                                        </Badge>
+                                        {unreadCount > 0 && (
+                                            <Badge className="absolute -top-1 -right-1 w-5 h-5 bg-[#f87171] text-white text-xs rounded-full p-0 flex items-center justify-center">
+                                                {unreadCount}
+                                            </Badge>
+                                        )}
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-80">
-                                    <DropdownMenuItem className="flex items-center justify-between data-highlighted:bg-[#2a77a7] data-highlighted:text-white">
-                                        <span>Pengumuman Baru</span>
-                                        <Badge variant="destructive">Baru</Badge>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem className="flex items-center justify-between data-highlighted:bg-[#2a77a7] data-highlighted:text-white">
-                                        <span>Update APBDes</span>
-                                        <Badge variant="secondary">Info</Badge>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem className="flex items-center justify-between data-highlighted:bg-[#2a77a7] data-highlighted:text-white">
-                                        <span>Jadwal Kegiatan</span>
-                                        <Badge variant="outline">Reminder</Badge>
-                                    </DropdownMenuItem>
+                                    {notifications.length > 0 ? (
+                                        notifications.slice(0, 4).map((notif) => (
+                                            <DropdownMenuItem
+                                                key={notif.id}
+                                                asChild
+                                                className="data-highlighted:bg-[#2a77a7] data-highlighted:text-white"
+                                            >
+                                                <Link
+                                                    href={notif.href}
+                                                    onClick={() => markAsSeen([notif.id])}
+                                                    className="flex items-center justify-between gap-2 w-full cursor-pointer"
+                                                >
+                                                    <span className="truncate flex-1 text-sm">{notif.title}</span>
+                                                    <Badge variant={notif.variant} className="shrink-0">
+                                                        {notif.badge}
+                                                    </Badge>
+                                                </Link>
+                                            </DropdownMenuItem>
+                                        ))
+                                    ) : (
+                                        <DropdownMenuItem disabled>
+                                            <span className="text-xs text-muted-foreground">
+                                                Memuat informasi terbaru...
+                                            </span>
+                                        </DropdownMenuItem>
+                                    )}
                                     <DropdownMenuSeparator />
-                                    <DropdownMenuItem className="data-highlighted:bg-[#2a77a7] data-highlighted:text-white">
-                                        <Link href="/notifikasi" className="w-full cursor-pointer">
+                                    <DropdownMenuItem
+                                        asChild
+                                        className="data-highlighted:bg-[#2a77a7] data-highlighted:text-white"
+                                    >
+                                        <Link
+                                            href="/notifikasi"
+                                            onClick={() => markAsSeen(notifications.map((n) => n.id))}
+                                            className="w-full cursor-pointer font-medium"
+                                        >
                                             Lihat Semua Notifikasi
                                         </Link>
                                     </DropdownMenuItem>
@@ -456,7 +530,7 @@ export function Header() {
                             }
 
                             // Render as regular link
-                            if ((item as any).external) {
+                            if ("external" in item && item.external) {
                                 return (
                                     <a
                                         key={item.href}

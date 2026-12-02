@@ -53,7 +53,9 @@ interface IDMDetailTableProps {
 
 export function IDMDetailTable({ data, className }: IDMDetailTableProps) {
     // Filter to show only actual indicators (not the summary rows)
-    const indicators = data.ROW.filter((row) => row.NO !== null && row.INDIKATOR !== "STATUS IDM 2024");
+    const indicators = data.ROW.filter(
+        (row) => row.NO !== null && !row.INDIKATOR?.toUpperCase().startsWith("STATUS IDM")
+    );
 
     // Group indicators by category
     const iksIndicators = indicators.filter((_, index) => index < 35);

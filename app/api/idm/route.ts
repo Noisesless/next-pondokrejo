@@ -3,7 +3,7 @@ import { fetchIDMData, createApiRouteHandler } from "@/lib/api-helpers";
 
 export const { GET, OPTIONS } = createApiRouteHandler(async (request: NextRequest) => {
     const { searchParams } = new URL(request.url);
-    const year = searchParams.get("year") || "2024";
+    const year = searchParams.get("year") || String(new Date().getFullYear());
 
     if (!/^\d{4}$/.test(year)) {
         return NextResponse.json({ error: "Parameter year tidak valid. Gunakan format: YYYY" }, { status: 400 });

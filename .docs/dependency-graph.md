@@ -20,7 +20,18 @@ flowchart LR
     PengumumanPage["app/pengumuman/page.tsx"] --> PengumumanRoute
     PengumumanRoute --> LibWp
 
-    KegiatanPage["app/kegiatan/page.tsx"] --> ProxyRoute
+    HeaderNav["components/layout/Header.tsx"] --> NotifRoute["app/api/notifikasi/route.ts"]
+    NotifPage["app/notifikasi/page.tsx"] --> NotifRoute
+    NotifRoute --> LibWp
+    HeaderNav --> NotifStorage["lib/notification-storage.ts"]
+    NotifPage --> NotifStorage
+
+    KeuanganUI["KeuanganDisplay / MultiYear / Summary / Preview"] --> YearHook["lib/use-current-year.ts"]
+    IdmPage["app/idm/page.tsx"] --> YearHook
+    HomePage --> YearHook
+
+    PemerintahanPages["pemerintahan / profil/struktur"] --> PegawaiComp["components/ui/custom/PegawaiDisplay.tsx"]
+    VisiMisiPage["app/profil/visi-misi/page.tsx"] --> ProfilRoute["app/api/profil/route.ts"]
 ```
 
 ## 2. Klasifikasi File Berdasarkan Dampak Perubahan
@@ -28,18 +39,17 @@ flowchart LR
 ### A. Critical Core Files (Perubahan berdampak ke seluruh portal)
 - `lib/wordpress.ts` — Resolver utama 3-Layer Hybrid News & Pengumuman (WordPress REST API + `data/wp-posts.json` + OpenSID Multi-Page Archive).
 - `lib/opensid.ts` — Klien agregator OpenSID untuk `/berita`, `/berita/[slug]`, dan `NewsSidebar`, lengkap dengan ekstraksi gambar `<img src>` dari HTML isi artikel.
-- `lib/api-helpers.ts` — Wrapper `createApiRouteHandler`, CORS, dan komunikasi ke OpenSID Pondokrejo.
-- `app/layout.tsx` & `app/globals.css` — Root layout, variabel tema warna biru Pondokrejo, dan injeksi `PWAInstallPrompt`.
+- `lib/api-helpers.ts` — Wrapper `createApiRouteHandler` dengan `await connection()` untuk dynamic production rendering, CORS, dan helper fetch OpenSID/SDGs/IDM dengan TTL `60s`–`300s`.
+- `lib/use-current-year.ts` — Hook `useSyncExternalStore` aman-prerender (`cacheComponents: true`) agar tahun anggaran dan IDM otomatis mengikuti tahun kalender tanpa error `next build`.
+- `components/layout/Header.tsx` & `lib/notification-storage.ts` — Navigasi utama, pencarian berita (`/berita?search=...`), serta dropdown notifikasi dinamis real-time dengan status baca.
 - `next.config.ts` — Konfigurasi `cacheComponents: true`, `remotePatterns` gambar (`pondokrejo.sleman-desa.id`, `www.pondokrejo.sleman-desa.id`, `pondokrejosid.slemankab.go.id`), dan security headers.
 
 ### B. High-Impact Components & Routes
-- `app/api/opensid-proxy/route.ts` — Menggabungkan seluruh halaman arsip OpenSID (menyaring item `statis`) dan artikel WordPress.
-- `app/api/pengumuman/route.ts` — Menyediakan daftar pengumuman dinamis untuk Beranda dan halaman `/pengumuman`.
-- `app/api/external-news/route.ts` — Menyediakan feed berita utama dan berita terbaru untuk Beranda.
+- `app/api/opensid-proxy/route.ts`, `app/api/pengumuman/route.ts`, `app/api/external-news/route.ts`, `app/api/notifikasi/route.ts`, `app/api/profil/route.ts` — Endpoint agregator dinamis portal.
+- `components/ui/custom/PegawaiDisplay.tsx` — Komponen direktori pamong kalurahan yang digunakan bersama di `/profil`, `/pemerintahan`, dan `/profil/struktur`.
 - `components/ui/custom/ImageFallback.tsx` — Komponen gambar tangguh dengan `unoptimized` otomatis untuk URL eksternal dan fallback visual bersih.
 - `components/ui/custom/PWAInstallPrompt.tsx` — Toast instalasi aplikasi PWA Pondokrejo dengan logo asli `/images/logo.png`.
 
 ### C. Leaf Modules (Dampak terisolasi pada halaman spesifik)
-- `app/pengumuman/page.tsx` — Halaman daftar pengumuman publik dinamis.
-- `app/kegiatan/page.tsx` — Halaman daftar agenda & kegiatan masyarakat dinamis.
+- `app/pengumuman/page.tsx`, `app/kegiatan/page.tsx`, `app/notifikasi/page.tsx`, `app/informasi/page.tsx`, `app/bumdes/page.tsx`, `app/profil/visi-misi/page.tsx`, `app/idm/page.tsx`, `app/keuangan/page.tsx`.
 - `app/statistik/*/page.tsx` — 27 halaman statistik demografi individual.

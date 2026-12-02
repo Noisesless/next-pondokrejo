@@ -1,171 +1,129 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Target, ArrowLeft, Eye, Lightbulb, CheckCircle, TrendingUp, Users } from "lucide-react";
+import { Target, ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
+interface VisiMisiResponse {
+    id: string;
+    judul: string;
+    isiHtml: string;
+    updatedAt: string | null;
+    sourceUrl: string;
+}
+
 export default function VisiMisiPage() {
+    const [data, setData] = useState<VisiMisiResponse | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [refreshKey, setRefreshKey] = useState(0);
+
+    useEffect(() => {
+        let active = true;
+        fetch(`/api/profil?id=14&_t=${Date.now()}`, { cache: "no-store" })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((json) => {
+                if (active && json?.success && json.data) {
+                    setData(json.data);
+                }
+            })
+            .catch(() => {
+                // Keep null fallback
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [refreshKey]);
+
+    const handleRefresh = () => {
+        setLoading(true);
+        setRefreshKey((k) => k + 1);
+    };
+
     return (
-        <div className="container mx-auto px-4 py-4">
-            {/* Back button */}
-            <Link href="/profil">
-                <Button variant="ghost" className="mb-4">
-                    <ArrowLeft className="h-4 w-4 mr-2" />
-                    Kembali ke Profil Kalurahan
-                </Button>
-            </Link>
-
-            {/* Page Title */}
-            <div className="text-center mb-4">
-                <div className="inline-flex items-center justify-center w-20 h-20 bg-[#c2c9df] rounded-full mb-4">
-                    <Target className="h-10 w-10 text-gray-900" />
+        <div className="min-h-screen bg-background py-8">
+            <div className="container mx-auto px-4 max-w-4xl space-y-6">
+                <div className="flex items-center justify-between gap-3">
+                    <Link href="/profil">
+                        <Button variant="ghost" className="gap-2">
+                            <ArrowLeft className="h-4 w-4" />
+                            <span>Kembali ke Profil Kalurahan</span>
+                        </Button>
+                    </Link>
+                    <Button variant="outline" size="sm" onClick={handleRefresh} disabled={loading} className="gap-2">
+                        <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                        <span>Segarkan</span>
+                    </Button>
                 </div>
-                <h1 className="text-4xl font-bold text-gray-900 mb-4">Visi dan Misi Kalurahan Pondokrejo</h1>
-                <p className="text-xl text-gray-600">
-                    Arah pembangunan dan tujuan bersama untuk masa depan Kalurahan Pondokrejo yang lebih baik
-                </p>
+
+                {/* Page Title */}
+                <div className="text-center space-y-3">
+                    <div className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-full">
+                        <Target className="h-8 w-8 text-primary" />
+                    </div>
+                    <h1 className="text-3xl md:text-4xl font-bold text-primary">
+                        {data?.judul || "Visi dan Misi Kalurahan Pondokrejo"}
+                    </h1>
+                    <p className="text-muted-foreground max-w-2xl mx-auto">
+                        Arah pembangunan dan tujuan strategis resmi Pemerintah Kalurahan Pondokrejo.
+                    </p>
+                </div>
+
+                <Card className="border-border">
+                    <CardHeader>
+                        <CardTitle className="flex items-center justify-between gap-2 text-lg">
+                            <span>Dokumen Resmi OpenSID</span>
+                            {data?.sourceUrl && (
+                                <a
+                                    href={data.sourceUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                >
+                                    <span>Sumber Asli</span>
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                            )}
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        {loading ? (
+                            <div className="space-y-3 py-4">
+                                <div className="h-6 bg-muted animate-pulse rounded w-1/3 mx-auto" />
+                                <div className="h-4 bg-muted animate-pulse rounded w-full" />
+                                <div className="h-4 bg-muted animate-pulse rounded w-5/6" />
+                                <div className="h-4 bg-muted animate-pulse rounded w-4/5" />
+                            </div>
+                        ) : data?.isiHtml ? (
+                            <div
+                                className="prose prose-sm md:prose-base max-w-none text-foreground"
+                                dangerouslySetInnerHTML={{ __html: data.isiHtml }}
+                            />
+                        ) : (
+                            <div className="text-center py-8 space-y-3">
+                                <p className="text-sm text-muted-foreground">
+                                    Data Visi dan Misi sementara tidak dapat dimuat dari server OpenSID.
+                                </p>
+                                <a
+                                    href="https://pondokrejo.sleman-desa.id/artikel/2025/02/16/visi-misi"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    <Button variant="outline" size="sm" className="gap-2">
+                                        <span>Buka di Website OpenSID</span>
+                                        <ExternalLink className="h-4 w-4" />
+                                    </Button>
+                                </a>
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
             </div>
-
-            {/* Main Content */}
-            <Card className="mb-4">
-                <CardHeader>
-                    <CardTitle className="text-2xl text-center">Halaman dalam Pengembangan</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div className="text-center py-4">
-                        <div className="inline-flex items-center justify-center w-16 h-16 bg-amber-100 rounded-full mb-4">
-                            <Eye className="h-8 w-8 text-amber-600" />
-                        </div>
-                        <h2 className="text-2xl font-semibold text-gray-900 mb-4">Visi dan Misi Sedang Disusun</h2>
-                        <p className="text-gray-600 mb-4 max-w-2xl mx-auto">
-                            Kami sedang merumuskan visi dan misi yang komprehensif berdasarkan aspirasi masyarakat dan
-                            arah pembangunan kalurahan.
-                        </p>
-
-                        <div className="space-y-4 max-w-3xl mx-auto">
-                            {/* Vision Section Preview */}
-                            <div className="bg-gradient-to-r from-blue-50 to-green-50 p-4 rounded-lg">
-                                <div className="flex items-center gap-3 mb-4">
-                                    <Eye className="h-8 w-8 text-blue-600" />
-                                    <h3 className="font-semibold text-gray-900 text-lg">Visi Kalurahan</h3>
-                                </div>
-                                <div className="bg-white/70 p-4 rounded-lg">
-                                    <p className="text-gray-600 italic text-center">
-                                        &quot;Visi Kalurahan Pondokrejo akan disusun berdasarkan musyawarah masyarakat
-                                        dan analisis kebutuhan pembangunan...&quot;
-                                    </p>
-                                </div>
-                            </div>
-
-                            {/* Mission Structure */}
-                            <div className="bg-gray-50 p-4 rounded-lg">
-                                <h3 className="font-semibold text-gray-900 mb-4">Struktur Misi yang Akan Hadir:</h3>
-                                <div className="space-y-3">
-                                    <div className="flex items-start gap-3">
-                                        <CheckCircle className="h-5 w-5 text-gray-900 mt-0.5 flex-shrink-0" />
-                                        <div>
-                                            <h4 className="font-medium text-gray-900">Pembangunan Infrastruktur</h4>
-                                            <p className="text-sm text-gray-600">
-                                                Peningkatan akses jalan, air bersih, dan fasilitas umum
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-start gap-3">
-                                        <CheckCircle className="h-5 w-5 text-gray-900 mt-0.5 flex-shrink-0" />
-                                        <div>
-                                            <h4 className="font-medium text-gray-900">Pemberdayaan Masyarakat</h4>
-                                            <p className="text-sm text-gray-600">
-                                                Pelatihan ketrampilan dan pengembangan UMKM lokal
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-start gap-3">
-                                        <CheckCircle className="h-5 w-5 text-gray-900 mt-0.5 flex-shrink-0" />
-                                        <div>
-                                            <h4 className="font-medium text-gray-900">Pendidikan dan Kesehatan</h4>
-                                            <p className="text-sm text-gray-600">
-                                                Peningkatan kualitas layanan pendidikan dan kesehatan
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-start gap-3">
-                                        <CheckCircle className="h-5 w-5 text-gray-900 mt-0.5 flex-shrink-0" />
-                                        <div>
-                                            <h4 className="font-medium text-gray-900">Pelestarian Budaya</h4>
-                                            <p className="text-sm text-gray-600">
-                                                Melestarikan nilai-nilai tradisional dan seni lokal
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-start gap-3">
-                                        <CheckCircle className="h-5 w-5 text-gray-900 mt-0.5 flex-shrink-0" />
-                                        <div>
-                                            <h4 className="font-medium text-gray-900">Tata Kelola Pemerintahan</h4>
-                                            <p className="text-sm text-gray-600">
-                                                Peningkatan transparansi dan akuntabilitas
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Additional Features */}
-                            <div className="grid md:grid-cols-2 gap-4">
-                                <div className="bg-blue-50 p-4 rounded-lg">
-                                    <TrendingUp className="h-8 w-8 text-blue-600 mb-3" />
-                                    <h4 className="font-semibold text-gray-900 mb-2">Program Unggulan</h4>
-                                    <p className="text-sm text-gray-600">Prioritas pembangunan 5 tahun ke depan</p>
-                                </div>
-                                <div className="bg-[#e6eaf3] p-4 rounded-lg">
-                                    <Users className="h-8 w-8 text-gray-900 mb-3" />
-                                    <h4 className="font-semibold text-gray-900 mb-2">Partisipasi Masyarakat</h4>
-                                    <p className="text-sm text-gray-600">Cara warga dapat berkontribusi</p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center justify-center gap-2 text-sm text-gray-500">
-                                <Lightbulb className="h-4 w-4" />
-                                <span>Perkiraan selesai: Q1 2025</span>
-                            </div>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
-
-            {/* Preview Structure */}
-            <Card className="opacity-50">
-                <CardHeader>
-                    <CardTitle>Komponen Halaman Visi dan Misi</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <div className="space-y-4">
-                        <div>
-                            <h3 className="font-semibold text-gray-900 mb-2">Visi 2025-2030</h3>
-                            <p className="text-gray-600 text-sm">
-                                Pernyataan visi yang menggambarkan keadaan ideal kalurahan di masa depan
-                            </p>
-                        </div>
-                        <div>
-                            <h3 className="font-semibold text-gray-900 mb-2">Misi Strategis</h3>
-                            <p className="text-gray-600 text-sm">
-                                Rencana aksi dan program konkret untuk mencapai visi
-                            </p>
-                        </div>
-                        <div>
-                            <h3 className="font-semibold text-gray-900 mb-2">Tujuan Pembangunan</h3>
-                            <p className="text-gray-600 text-sm">
-                                Target khusus yang akan dicapai dalam periode tertentu
-                            </p>
-                        </div>
-                        <div>
-                            <h3 className="font-semibold text-gray-900 mb-2">Indikator Keberhasilan</h3>
-                            <p className="text-gray-600 text-sm">
-                                Metrik pengukuran keberhasilan implementasi visi-misi
-                            </p>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
         </div>
     );
 }
